@@ -168,6 +168,14 @@ class MainActivity : Activity() {
         }
         titleBox.addView(tvYear)
         titleBox.addView(tvMonth)
+        titleBox.setOnClickListener {
+            showMonthPicker(this, ym) { pick ->
+                if (pick != ym) {
+                    val dir = if (pick.isAfter(ym)) 1 else -1
+                    animateMonth(dir) { ym = pick; sel = if (pick == YearMonth.now()) LocalDate.now() else pick.atDay(1) }
+                }
+            }
+        }
         bar.addView(titleBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         bar.addView(pill("오늘") {
             val dir = if (YearMonth.now().isAfter(ym)) 1 else -1
@@ -381,13 +389,14 @@ class MainActivity : Activity() {
     }
 
     fun openMenu() {
-        val items = listOf("🎨  꾸미기 (테마 · 라벨 · 색)", "🔗  노션 연동 설정", if (Store.lunarOn(this)) "🌙  음력 표시 끄기" else "🌙  음력 표시 켜기", if (Store.hideDone(this)) "✅  완료한 일정 보이기" else "✅  완료한 일정 숨기기", "🔠  글자 크기")
+        val items = listOf("🎨  꾸미기 (테마 · 라벨 · 색)", "🔗  노션 연동 설정", if (Store.lunarOn(this)) "🌙  음력 표시 끄기" else "🌙  음력 표시 켜기", if (Store.hideDone(this)) "✅  완료한 일정 보이기" else "✅  완료한 일정 숨기기", "📥  지난 미완료 일정 오늘로 옮기기", "🔠  글자 크기")
         showSheetMenu(this, "설정", items) { which ->
             when (which) {
                 0 -> startActivity(Intent(this, StyleActivity::class.java))
                 1 -> showSettings(this) { load() }
                 2 -> { Store.setLunarOn(this, !Store.lunarOn(this)); render(); WidgetUpdater.render(applicationContext) }
                 3 -> { Store.setHideDone(this, !Store.hideDone(this)); render(); WidgetUpdater.render(applicationContext) }
+                4 -> showOverdue(this) { load() }
                 else -> {
                     val names = listOf("작게", "보통", "크게", "아주 크게")
                     val vals = floatArrayOf(0.9f, 1f, 1.15f, 1.3f)
@@ -663,6 +672,7 @@ class MainActivity : Activity() {
                 tvStatus.text = if (de.isEmpty()) "" else "D-day 불러오기 실패: $de"
                 render()
                 WidgetUpdater.render(applicationContext)
+                if (list.isNotEmpty()) showDragHintOnce(this)
             }
         }, { msg ->
             if (my == seq && !isFinishing) {

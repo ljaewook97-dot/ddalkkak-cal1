@@ -341,6 +341,14 @@ object Store {
     /** 개인/업무 일정 각각의 라벨 스타일: theme(위 스타일과 동일) / soft / solid / minimal */
     fun typeStyle(c: Context, type: String): String = p(c).getString("tstyle_$type", "theme") ?: "theme"
     fun setTypeStyle(c: Context, type: String, v: String) { p(c).edit().putString("tstyle_$type", v).apply() }
+    /** 검색 화면의 프로젝트 바로가기 (사용자가 직접 추가) */
+    fun projects(c: Context): List<String> = (p(c).getString("projects", "") ?: "").split("\n").filter { it.isNotBlank() }
+    fun setProjects(c: Context, v: List<String>) { p(c).edit().putString("projects", v.joinToString("\n")).apply() }
+    fun dragHintShown(c: Context): Boolean = p(c).getBoolean("hint_drag", false)
+    fun setDragHintShown(c: Context) { p(c).edit().putBoolean("hint_drag", true).apply() }
+    /** 퇴근 카운트다운 위젯: 오늘 야근(21시까지)으로 바꾼 날짜 */
+    fun overtimeDate(c: Context): String = p(c).getString("ot_date", "") ?: ""
+    fun setOvertimeDate(c: Context, v: String) { p(c).edit().putString("ot_date", v).apply() }
     fun chipStyle(c: Context): String = p(c).getString("chipstyle", "theme") ?: "theme"
     fun setChipStyle(c: Context, v: String) { p(c).edit().putString("chipstyle", v).apply() }
     fun labelPalette(c: Context): String = p(c).getString("labelpal", "theme") ?: "theme"

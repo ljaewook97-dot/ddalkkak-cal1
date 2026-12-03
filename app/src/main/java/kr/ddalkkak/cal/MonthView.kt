@@ -305,13 +305,24 @@ class MonthView(ctx: Context) : View(ctx) {
                         }
                         pChip.color = if (ev.done) withAlpha(C.SUB, dim) else withAlpha(C.TEXT, dim)
                     }
+                    // 오늘·내일 마감(끝나는 날)인 미완료 일정은 칩 오른쪽 위에 작은 점: 오늘 빨강, 내일 주황
+                    var dueMark = 0
+                    if (!ev.done && date == (if (ev.isMulti()) ev.endDay else ev.startDay)) {
+                        val dd = java.time.temporal.ChronoUnit.DAYS.between(today, date)
+                        if (dd == 0L) dueMark = 1 else if (dd == 1L) dueMark = 2
+                    }
+                    if (dueMark != 0) {
+                        pFill.color = if (dueMark == 1) C.RED else Color.parseColor("#ffb020")
+                        pFill.alpha = if (inMonth) 255 else 140
+                        c.drawCircle(rr - 5f * d, ty + 5f * d, 2.6f * d, pFill)
+                    }
                     if (prev) { ty += lineH; continue }
                     pChip.isStrikeThruText = ev.done
                     val tt0 = stripPrefix(ev.title)
                     // 이어진 칩은 제목을 첫 칸에서 한 번만, 이어진 칸들에 걸쳐 쓴다
                     var spanCols = 1
                     if (ev.isMulti()) { var cc = col; while (cc < 6 && ev.covers(date.plusDays((cc - col + 1).toLong()))) { cc++; spanCols++ } }
-                    val avW = cw * spanCols - 14f * d
+                    val avW = cw * spanCols - 14f * d - (if (dueMark != 0) 5f * d else 0f)
                     val n = pChip.breakText(tt0, true, avW, null)
                     val fm2 = pChip.fontMetrics
                     val tx = x + (if (solid) 6.5f else 8.5f) * d

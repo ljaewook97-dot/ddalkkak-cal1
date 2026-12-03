@@ -34,7 +34,9 @@ class PreviewTest {
             e("11", "연차", 24, "업무"),
             e("12", "검토사항", 28, "프로젝트 D"),
             e("13", "(E) 제안서", 28, "프로젝트 E"),
-            e("14", "현장 답사 및 자료수집", 15, "프로젝트 F", false, 17)
+            e("14", "현장 답사 및 자료수집", 15, "프로젝트 F", false, 17),
+            e("15", "(A) 중간보고서 제출", java.time.LocalDate.now().let { if (it.year == ym.year && it.monthValue == ym.monthValue) it.dayOfMonth else 3 }, "프로젝트 A"),
+            e("16", "회의자료 인쇄", java.time.LocalDate.now().let { if (it.year == ym.year && it.monthValue == ym.monthValue) it.dayOfMonth else 3 }, "업무")
         )
     }
 
@@ -82,6 +84,13 @@ class PreviewTest {
         widget(280, 460, "widget_narrow")
         widget(230, 420, "widget_xnarrow")
         widget(300, 300, "widget_small")
+        Store.saveCache(ctx, YearMonth.now(), sample(YearMonth.now()))
+        for ((nm, hh, mm) in listOf(Triple("widget_leave", 14, 12), Triple("widget_leave_after", 17, 30))) {
+            val rvL = LeaveWidget.build(ctx, java.time.LocalDate.now().atTime(hh, mm), 85, false)
+            val pL = FrameLayout(ctx)
+            pL.addView(rvL.apply(ctx, pL), FrameLayout.LayoutParams(-1, -1))
+            save(pL, 220, 150, nm)
+        }
         widget(340, 480, "widget_op40_bright", 40, true)
         widget(340, 480, "widget_op0_bright", 0, true)
 

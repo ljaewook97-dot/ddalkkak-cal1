@@ -95,6 +95,18 @@
                 android:resource="@xml/widget_dday_info" />
         </receiver>
 
+        <receiver
+            android:name=".LeaveWidget"
+            android:exported="true"
+            android:label="딸깍 퇴근 카운트다운">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_leave_info" />
+        </receiver>
+
     </application>
 
 </manifest>

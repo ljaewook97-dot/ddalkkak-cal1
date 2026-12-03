@@ -31,6 +31,7 @@ class SearchActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var et: EditText
     private var seq = 0
+    private lateinit var projBox: FlowLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Themes.apply(this)
@@ -71,6 +72,9 @@ class SearchActivity : Activity() {
             setOnClickListener { go() }
         })
         col.addView(bar)
+        projBox = FlowLayout(this).apply { hGap = dp(6); vGap = dp(6); setPadding(dp(2), dp(10), dp(2), 0) }
+        col.addView(projBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        buildProjects()
         status = TextView(this).apply { textSize = 12f; setTextColor(C.SUB); setPadding(dp(6), dp(10), dp(6), dp(6)) }
         col.addView(status)
         box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -80,6 +84,34 @@ class SearchActivity : Activity() {
         if (!pre.isNullOrEmpty()) { et.setText(pre); go() } else {
             et.requestFocus()
         }
+    }
+
+    /** 프로젝트 바로가기: 이름(제목·항목에 들어 있는 말)을 등록해 두고 눌러서 모아 본다. 길게 누르면 삭제 */
+    private fun buildProjects() {
+        projBox.removeAllViews()
+        fun chip(label: String, on: Boolean, click: () -> Unit, long: (() -> Unit)? = null) = TextView(this).apply {
+            text = label; textSize = 13f; paint.isFakeBoldText = true
+            setTextColor(if (on) C.ACCENT else C.TEXT)
+            background = rounded(this@SearchActivity, C.CARD, 16)
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            setOnClickListener { click() }
+            if (long != null) setOnLongClickListener { long(); true }
+        }
+        for (p in Store.projects(this)) projBox.addView(chip(p, et.text.toString().trim() == p, { et.setText(p); go(); buildProjects() }, {
+            android.app.AlertDialog.Builder(this).setTitle("‘$p’ 바로가기를 지울까요?")
+                .setNegativeButton("취소", null)
+                .setPositiveButton("지우기") { _, _ -> Store.setProjects(this, Store.projects(this) - p); buildProjects() }.show()
+        }).also { it.layoutParams = ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT) })
+        projBox.addView(chip("＋ 프로젝트", false, {
+            val input = EditText(this).apply { hint = "예: 내곡, 마곡"; setSingleLine(true) }
+            val wrap = LinearLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+            android.app.AlertDialog.Builder(this).setTitle("프로젝트 이름 (제목·항목에 들어 있는 말)").setView(wrap)
+                .setNegativeButton("취소", null)
+                .setPositiveButton("추가") { _, _ ->
+                    val n = input.text.toString().trim()
+                    if (n.isNotEmpty() && n !in Store.projects(this)) { Store.setProjects(this, Store.projects(this) + n); buildProjects() }
+                }.show()
+        }).also { it.layoutParams = ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT) })
     }
 
     private fun go() {
@@ -104,7 +136,7 @@ class SearchActivity : Activity() {
     fun show(list: List<Ev>) {
         box.removeAllViews()
         status.setTextColor(C.SUB)
-        status.text = if (list.isEmpty()) "" else "${list.size}건 · 눌러서 그 날짜로 이동"
+        status.text = if (list.isEmpty()) "" else "${list.size}건 · 미완료 ${list.count { !it.done }} · 완료 ${list.count { it.done }} · 눌러서 그 날짜로 이동"
         if (list.isEmpty()) {
             box.addView(TextView(this).apply { text = "🔍"; textSize = 32f; gravity = Gravity.CENTER; setPadding(0, dp(50), 0, 0) })
             box.addView(TextView(this).apply { text = "찾은 일정이 없어요"; textSize = 15f; setTextColor(C.TEXT); paint.isFakeBoldText = true; gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) })
@@ -117,7 +149,7 @@ class SearchActivity : Activity() {
             if (ymk != lastYm) {
                 lastYm = ymk
                 box.addView(TextView(this).apply {
-                    text = ymk; textSize = 13f; setTextColor(C.SUB); paint.isFakeBoldText = true
+                    text = "$ymk · ${list.count { it.startDay.year == d.year && it.startDay.monthValue == d.monthValue }}건"; textSize = 13f; setTextColor(C.SUB); paint.isFakeBoldText = true
                     setPadding(dp(6), dp(14), 0, dp(4))
                 })
             }

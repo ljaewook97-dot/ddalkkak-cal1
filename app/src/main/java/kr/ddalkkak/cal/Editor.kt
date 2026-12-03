@@ -134,6 +134,16 @@ private fun styleDialog(act: Activity, dlg: AlertDialog) {
 fun buildDayRows(act: Activity, box: LinearLayout, date: LocalDate, all: List<Ev>, onChanged: () -> Unit) {
     box.removeAllViews()
     val list = sortDay(act, date, all.filter { it.covers(date) })
+    val od = if (date == LocalDate.now()) overdueCount(all) else 0
+    if (od > 0) {
+        box.addView(TextView(act).apply {
+            text = "📥  지난 미완료 일정 확인하고 오늘로 옮기기"
+            textSize = 13f; setTextColor(C.ACCENT); paint.isFakeBoldText = true
+            background = rounded(act, C.SEL, 14)
+            setPadding(act.dp(14), act.dp(10), act.dp(14), act.dp(10))
+            setOnClickListener { showOverdue(act, onChanged) }
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = act.dp(8) })
+    }
     if (list.isEmpty()) {
         val empty = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
@@ -1060,62 +1070,178 @@ class FlowLayout(c: Context) : ViewGroup(c) {
 }
 
 
-/** 같은 제목의 일정(반복으로 만든 일정 등)을 한꺼번에 지우거나 고친다 */
+/** 반복 규칙 */
+private val RULE_NAMES = arrayOf("매일", "매주", "2주마다", "매월", "매년 (양력)")
+private fun ruleStep(rule: Int, base: LocalDate, i: Int): LocalDate = when (rule) {
+    0 -> base.plusDays(i.toLong()); 1 -> base.plusWeeks(i.toLong()); 2 -> base.plusWeeks(2L * i)
+    3 -> base.plusMonths(i.toLong()); else -> base.plusYears(i.toLong())
+}
+/** 일정을 newDay 로 옮긴 시작·끝 문자열 (시간과 걸치는 기간은 그대로) */
+private fun shiftedTimes(x: Ev, newDay: LocalDate): Pair<String, String> {
+    val s = newDay.toString() + x.start.substring(10)
+    val en = if (x.end.length >= 10) newDay.plusDays(java.time.temporal.ChronoUnit.DAYS.between(x.startDay, x.endDay)).toString() else x.end
+    return s to en
+}
+
+/** 같은 제목의 일정(반복으로 만든 일정 등)을 한꺼번에 지우거나 고치고, 반복을 더 만들거나 간격을 바꾼다 */
 fun showSeriesMenu(act: Activity, ev: Ev, onChanged: () -> Unit) {
     val app = act.applicationContext
     val wait = dialogBuilder(act).setCustomTitle(titleView(act, "같은 제목 일정 찾는 중…")).setCancelable(true).create()
     wait.show(); styleDialog(act, wait)
     Thread {
-        val all = try { Notion.queryByTitle(Store.token(app), Store.db(app), ev.title) } catch (x: Exception) {
+        val all = try { Notion.queryByTitle(Store.token(app), Store.db(app), ev.title).sortedBy { it.start } } catch (x: Exception) {
             act.runOnUiThread { wait.dismiss(); Toast.makeText(act, x.message ?: "불러오기 실패", Toast.LENGTH_LONG).show() }; return@Thread
         }
         val later = all.filter { it.id == ev.id || it.start >= ev.start }
         act.runOnUiThread {
             wait.dismiss()
-            if (all.size <= 1) { Toast.makeText(act, "같은 제목의 다른 일정이 없어요", Toast.LENGTH_SHORT).show(); return@runOnUiThread }
-            val labels = arrayOf(
-                "이 일정 이후 ${later.size}건 삭제", "같은 제목 ${all.size}건 모두 삭제",
-                "이 일정 이후 ${later.size}건 제목 바꾸기", "이 일정 이후 ${later.size}건 그룹 바꾸기")
-            val d = dialogBuilder(act).setCustomTitle(titleView(act, "‘${stripPrefix(ev.title)}’ 같은 제목 ${all.size}건 (${all.first().startDay.monthValue}/${all.first().startDay.dayOfMonth} ~ ${all.last().startDay.monthValue}/${all.last().startDay.dayOfMonth})"))
-                .setItems(labels) { _, w ->
-                    fun confirm(msg: String, run: () -> Unit) {
-                        val c = dialogBuilder(act).setCustomTitle(titleView(act, "진행할까요?")).setMessage(msg)
-                            .setNegativeButton("취소", null).setPositiveButton("진행") { _, _ -> run() }.create()
-                        c.show(); styleDialog(act, c)
-                    }
-                    when (w) {
-                        0, 1 -> {
-                            val t = if (w == 0) later else all
-                            confirm("${t.size}건을 노션 휴지통으로 보냅니다. 노션에서 복구할 수 있어요.") { bulkRun(act, t, "삭제", onChanged) { x -> Notion.archive(Store.token(app), x.id) } }
+            fun confirm(msg: String, run: () -> Unit) {
+                val c = dialogBuilder(act).setCustomTitle(titleView(act, "진행할까요?")).setMessage(msg)
+                    .setNegativeButton("취소", null).setPositiveButton("진행") { _, _ -> run() }.create()
+                c.show(); styleDialog(act, c)
+            }
+            val acts = ArrayList<Pair<String, () -> Unit>>()
+            if (all.size > 1) {
+                acts.add("이 일정 이후 ${later.size}건 삭제" to {
+                    confirm("${later.size}건을 노션 휴지통으로 보냅니다. 노션에서 복구할 수 있어요.") { bulkRun(act, later, "삭제", onChanged) { x -> Notion.archive(Store.token(app), x.id) } }
+                })
+                acts.add("같은 제목 ${all.size}건 모두 삭제" to {
+                    confirm("${all.size}건을 노션 휴지통으로 보냅니다. 노션에서 복구할 수 있어요.") { bulkRun(act, all, "삭제", onChanged) { x -> Notion.archive(Store.token(app), x.id) } }
+                })
+                acts.add("이 일정 이후 ${later.size}건 제목 바꾸기" to {
+                    val et = EditText(act).apply { setText(ev.title); setSingleLine(true); setTextColor(C.TEXT); backgroundTintList = ColorStateList.valueOf(C.ACCENT) }
+                    val box = LinearLayout(act).apply { setPadding(act.dp(24), act.dp(8), act.dp(24), 0); addView(et) }
+                    val c = dialogBuilder(act).setCustomTitle(titleView(act, "새 제목 (${later.size}건)")).setView(box)
+                        .setNegativeButton("취소", null)
+                        .setPositiveButton("바꾸기") { _, _ ->
+                            val nt = et.text.toString().trim()
+                            if (nt.isNotEmpty()) bulkRun(act, later, "제목 변경", onChanged) { x -> Notion.update(Store.token(app), x.id, nt, x.start, x.end, x.kind, x.done) }
+                        }.create()
+                    c.show(); styleDialog(act, c)
+                })
+                acts.add("이 일정 이후 ${later.size}건 그룹 바꾸기" to {
+                    val ks = Store.kinds(act).toTypedArray()
+                    val c = dialogBuilder(act).setCustomTitle(titleView(act, "그룹 선택 (${later.size}건)"))
+                        .setItems(ks) { _, i ->
+                            bulkRun(act, later, "그룹 변경", onChanged) { x -> Notion.update(Store.token(app), x.id, x.title, x.start, x.end, ks[i], x.done) }
+                        }.create()
+                    c.show(); styleDialog(act, c)
+                })
+            }
+            if (later.size > 1) acts.add("이 일정 이후 ${later.size - 1}건 반복 간격 바꾸기" to {
+                val c = dialogBuilder(act).setCustomTitle(titleView(act, "새 반복 간격"))
+                    .setItems(RULE_NAMES) { _, r ->
+                        val first = later.first()
+                        confirm("‘${stripPrefix(ev.title)}’ ${later.first().startDay.monthValue}/${later.first().startDay.dayOfMonth} 일정은 그대로 두고, 이후 ${later.size - 1}건의 날짜를 ${RULE_NAMES[r]}로 다시 맞춥니다.") {
+                            bulkRun(act, later.drop(1), "날짜 변경", onChanged) { x ->
+                                val idx = later.indexOfFirst { it.id == x.id }
+                                val (s, en) = shiftedTimes(x, ruleStep(r, first.startDay, idx))
+                                Notion.update(Store.token(app), x.id, x.title, s, en, x.kind, x.done)
+                            }
                         }
-                        2 -> {
-                            val et = EditText(act).apply { setText(ev.title); setSingleLine(true); setTextColor(C.TEXT); backgroundTintList = ColorStateList.valueOf(C.ACCENT) }
-                            val box = LinearLayout(act).apply { setPadding(act.dp(24), act.dp(8), act.dp(24), 0); addView(et) }
-                            val c = dialogBuilder(act).setCustomTitle(titleView(act, "새 제목 (${later.size}건)")).setView(box)
-                                .setNegativeButton("취소", null)
-                                .setPositiveButton("바꾸기") { _, _ ->
-                                    val nt = et.text.toString().trim()
-                                    if (nt.isNotEmpty()) bulkRun(act, later, "제목 변경", onChanged) { x -> Notion.update(Store.token(app), x.id, nt, x.start, x.end, x.kind, x.done) }
-                                }.create()
-                            c.show(); styleDialog(act, c)
-                        }
-                        3 -> {
-                            val ks = Store.kinds(act).toTypedArray()
-                            val c = dialogBuilder(act).setCustomTitle(titleView(act, "그룹 선택 (${later.size}건)"))
-                                .setItems(ks) { _, i ->
-                                    bulkRun(act, later, "그룹 변경", onChanged) { x -> Notion.update(Store.token(app), x.id, x.title, x.start, x.end, ks[i], x.done) }
-                                }.create()
-                            c.show(); styleDialog(act, c)
-                        }
-                    }
-                }.create()
+                    }.create()
+                c.show(); styleDialog(act, c)
+            })
+            acts.add("반복 일정 ${if (all.size > 1) "더 만들기 (마지막 ${all.last().startDay.monthValue}/${all.last().startDay.dayOfMonth} 뒤에 이어서)" else "만들기"}" to {
+                val last = all.last()
+                val c = dialogBuilder(act).setCustomTitle(titleView(act, "반복 간격"))
+                    .setItems(RULE_NAMES) { _, r ->
+                        val counts = intArrayOf(2, 3, 4, 5, 6, 8, 10, 12, 26, 52)
+                        val c2 = dialogBuilder(act).setCustomTitle(titleView(act, "몇 건 더 만들까요?"))
+                            .setItems(counts.map { "${it}건" }.toTypedArray()) { _, k ->
+                                val n = counts[k]
+                                val newOnes = (1..n).map { i ->
+                                    val (s, en) = shiftedTimes(last, ruleStep(r, last.startDay, i))
+                                    last.copy(id = "new$i", start = s, end = en, done = false)
+                                }
+                                confirm("‘${stripPrefix(ev.title)}’ 을(를) ${RULE_NAMES[r]} 간격으로 ${n}건 더 만듭니다. (${newOnes.first().startDay.monthValue}/${newOnes.first().startDay.dayOfMonth} ~ ${newOnes.last().startDay.monthValue}/${newOnes.last().startDay.dayOfMonth})") {
+                                    bulkRun(act, newOnes, "일정 만들기", onChanged) { x ->
+                                        Notion.create(Store.token(app), Store.db(app), x.title, x.start, x.end, x.kind, x.type.ifEmpty { null }, if (x.dday) true else null,
+                                            x.items.map { v -> if (v.isEmpty()) null else v })
+                                    }
+                                }
+                            }.create()
+                        c2.show(); styleDialog(act, c2)
+                    }.create()
+                c.show(); styleDialog(act, c)
+            })
+            val d = dialogBuilder(act).setCustomTitle(titleView(act, "‘${stripPrefix(ev.title)}’ 같은 제목 ${all.size}건" + if (all.size > 1) " (${all.first().startDay.monthValue}/${all.first().startDay.dayOfMonth} ~ ${all.last().startDay.monthValue}/${all.last().startDay.dayOfMonth})" else ""))
+                .setItems(acts.map { it.first }.toTypedArray()) { _, w -> acts[w].second() }.create()
             d.show(); styleDialog(act, d)
         }
     }.start()
 }
 
+/** 지난 날짜에 끝내지 못한 일정을 골라 오늘로 옮긴다 */
+fun showOverdue(act: Activity, onChanged: () -> Unit) {
+    val app = act.applicationContext
+    val wait = dialogBuilder(act).setCustomTitle(titleView(act, "지난 미완료 일정 찾는 중…")).setCancelable(true).create()
+    wait.show(); styleDialog(act, wait)
+    Thread {
+        val today = LocalDate.now()
+        val list = try {
+            Notion.query(Store.token(app), Store.db(app), today.minusDays(90).toString(), today.minusDays(1).toString())
+                .filter { !it.done && it.endDay.isBefore(today) }.sortedBy { it.start }
+        } catch (x: Exception) {
+            act.runOnUiThread { wait.dismiss(); Toast.makeText(act, x.message ?: "불러오기 실패", Toast.LENGTH_LONG).show() }; return@Thread
+        }
+        act.runOnUiThread {
+            wait.dismiss()
+            if (list.isEmpty()) { Toast.makeText(act, "지난 90일 안에 끝내지 못한 일정이 없어요 👍", Toast.LENGTH_LONG).show(); return@runOnUiThread }
+            val checked = BooleanArray(list.size) { true }
+            val labels = list.map { "${it.startDay.monthValue}/${it.startDay.dayOfMonth}  ${stripPrefix(it.title)}" }.toTypedArray()
+            val d = dialogBuilder(act).setCustomTitle(titleView(act, "지난 미완료 ${list.size}건 → 오늘로"))
+                .setMultiChoiceItems(labels, checked) { _, i, v -> checked[i] = v }
+                .setNegativeButton("취소", null)
+                .setPositiveButton("오늘로 옮기기", null).create()
+            d.show(); styleDialog(act, d)
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val pick = list.filterIndexed { i, _ -> checked[i] }
+                if (pick.isEmpty()) { Toast.makeText(act, "옮길 일정을 고르세요", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+                d.dismiss()
+                bulkRun(act, pick, "오늘로 이월", onChanged) { x ->
+                    val (s, en) = shiftedTimes(x, today)
+                    Notion.update(Store.token(app), x.id, x.title, s, en, x.kind, x.done)
+                }
+            }
+        }
+    }.start()
+}
+
+/** 지금 불러온 일정 중 지난 날짜에 끝나지 않은 것 */
+fun overdueCount(all: List<Ev>): Int { val t = LocalDate.now(); return all.count { !it.done && it.endDay.isBefore(t) } }
+
+/** 달력 제목을 눌러 년·월을 골라 이동 */
+fun showMonthPicker(act: Activity, cur: java.time.YearMonth, onPick: (java.time.YearMonth) -> Unit) {
+    val ys = android.widget.NumberPicker(act).apply { minValue = 2000; maxValue = 2060; value = cur.year; wrapSelectorWheel = false }
+    val ms = android.widget.NumberPicker(act).apply {
+        minValue = 1; maxValue = 12; value = cur.monthValue
+        displayedValues = Array(12) { "${it + 1}월" }
+    }
+    val row = LinearLayout(act).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+        setPadding(act.dp(16), act.dp(8), act.dp(16), act.dp(8))
+        addView(ys, LinearLayout.LayoutParams(act.dp(110), WRAP))
+        addView(ms, LinearLayout.LayoutParams(act.dp(90), WRAP).apply { leftMargin = act.dp(16) })
+    }
+    val d = dialogBuilder(act).setCustomTitle(titleView(act, "이동할 달")).setView(row)
+        .setNegativeButton("취소", null)
+        .setPositiveButton("이동") { _, _ -> onPick(java.time.YearMonth.of(ys.value, ms.value)) }.create()
+    d.show(); styleDialog(act, d)
+}
+
+/** 처음 일정이 보일 때 한 번만: 끌어서 옮기기 안내 */
+fun showDragHintOnce(act: Activity) {
+    if (Store.dragHintShown(act)) return
+    Store.setDragHintShown(act)
+    val d = dialogBuilder(act).setCustomTitle(titleView(act, "💡 이렇게도 쓸 수 있어요"))
+        .setMessage("• 달력의 일정을 길게 누른 채 다른 날짜로 끌면 날짜가 옮겨져요\n• 일정을 길게 누르면 복제·복사·삭제 메뉴가 나와요\n• 날짜 칸을 길게 누르면 그 날 새 일정을 바로 만들어요\n• 달력 위 년·월을 누르면 원하는 달로 바로 이동해요")
+        .setPositiveButton("알겠어요", null).create()
+    d.show(); styleDialog(act, d)
+}
+
 /** 일정 여러 건에 같은 작업을 차례로 한다(노션 속도 제한 때문에 천천히). 끝나면 결과를 알린다 */
-private fun bulkRun(act: Activity, list: List<Ev>, what: String, onChanged: () -> Unit, op: (Ev) -> Unit) {
+fun bulkRun(act: Activity, list: List<Ev>, what: String, onChanged: () -> Unit, op: (Ev) -> Unit) {
     val pd = dialogBuilder(act).setCustomTitle(titleView(act, "$what 중… 0/${list.size}")).setCancelable(false).create()
     pd.show(); styleDialog(act, pd)
     Thread {
