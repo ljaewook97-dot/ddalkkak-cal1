@@ -15,7 +15,11 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
 import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
 import android.view.View
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import android.widget.RemoteViews
 import java.time.LocalDate
 import java.time.YearMonth
@@ -59,6 +63,22 @@ class CalendarWidget : AppWidgetProvider() {
             else -> super.onReceive(context, intent)
         }
     }
+}
+
+/** View 를 만드는 작업은 메인 스레드에서만 가능하므로, 다른 스레드에서 불러도 메인에서 실행하고 결과를 기다린다 */
+fun <T> onMainBlocking(f: () -> T): T {
+    if (Looper.myLooper() == Looper.getMainLooper()) return f()
+    var result: Any? = null
+    var err: Throwable? = null
+    val latch = CountDownLatch(1)
+    Handler(Looper.getMainLooper()).post {
+        try { result = f() } catch (t: Throwable) { err = t }
+        latch.countDown()
+    }
+    if (!latch.await(10, TimeUnit.SECONDS)) throw IllegalStateException("화면 처리 시간 초과")
+    err?.let { throw it }
+    @Suppress("UNCHECKED_CAST")
+    return result as T
 }
 
 /** "(밈) 참여기관 협의" -> "참여기관 협의" : 앞의 (접두어)를 뗀다 */
@@ -166,10 +186,12 @@ object WidgetUpdater {
         rv.setViewVisibility(R.id.row_5, if (rows >= 6) View.VISIBLE else View.GONE)
 
         // 달력 격자는 앱 화면과 똑같은 MonthView 를 그림(비트맵)으로 넣고, 칸 클릭은 투명 칸이 받는다
-        val mv = MonthView(ctx)
-        mv.glow = opacity < 70
-        mv.set(ym, LocalDate.of(1970, 1, 1), evs)
-        val bmp = mv.renderBitmap((wDp - 16).coerceAtLeast(100), (hDp - 16 - 36).coerceAtLeast(100))
+        val bmp = onMainBlocking {
+            val mv = MonthView(ctx)
+            mv.glow = opacity < 70
+            mv.set(ym, LocalDate.of(1970, 1, 1), evs)
+            mv.renderBitmap((wDp - 16).coerceAtLeast(100), (hDp - 16 - 36).coerceAtLeast(100))
+        }
         rv.setImageViewBitmap(R.id.w_grid, bmp)
 
         val start = gridStart(ym)

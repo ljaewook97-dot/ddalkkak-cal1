@@ -121,5 +121,23 @@ class PreviewTest {
         inst.runOnMainSync { showSettings(act2) {} }
         shot("screen_settings")
     }
+
+    /** 백그라운드 스레드(불러오기·갱신 작업)에서 위젯 화면을 만들어도 죽지 않아야 한다 */
+    @Test
+    fun buildFromBackgroundThread() {
+        val ym = YearMonth.now()
+        var err: Throwable? = null
+        val t = Thread {
+            try {
+                WidgetUpdater.buildViews(ctx, ym, sample(ym), false, 340, 480, 1, 85)
+            } catch (e: Throwable) {
+                err = e
+            }
+        }
+        t.start()
+        t.join(15000)
+        val e = err
+        if (e != null) throw e
+    }
 }
 
