@@ -71,6 +71,10 @@
                 android:resource="@xml/widget_agenda_info" />
         </receiver>
 
+        <service
+            android:name=".DdayService"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
         <receiver
             android:name=".DdayWidget"
             android:exported="true"

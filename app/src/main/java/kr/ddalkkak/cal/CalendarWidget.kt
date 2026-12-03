@@ -347,40 +347,69 @@ fun WidgetUpdater.renderDday(ctx: Context) {
     Themes.apply(ctx)
     for (id in ids) {
         val h = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).let { if (it <= 0) 120 else it }
-        mgr.updateAppWidget(id, buildDday(ctx, id, Store.widgetType(ctx, id), Store.widgetKind(ctx, id), Store.widgetOpacity(ctx, id), Store.widgetErr(ctx), ((h - 44) / 44).coerceIn(1, 4)))
+        mgr.updateAppWidget(id, buildDday(ctx, id, Store.widgetType(ctx, id), Store.widgetKind(ctx, id), Store.widgetOpacity(ctx, id), Store.widgetErr(ctx)))
+        mgr.notifyAppWidgetViewDataChanged(id, R.id.dd_list)
     }
 }
 
-fun buildDday(ctx: Context, id: Int, type: String, kind: String, opacity: Int, err: Boolean, maxRows: Int): RemoteViews {
+fun ddayItems(ctx: Context, id: Int): List<Ev> {
+    val today = LocalDate.now()
+    return filterEvents(ctx, Store.ddays(ctx), Store.widgetType(ctx, id), Store.widgetKind(ctx, id))
+        .filter { !it.done && !it.startDay.isBefore(today) }.sortedBy { it.startDay }
+}
+
+fun ddayRow(ctx: Context, e: Ev, today: LocalDate): RemoteViews {
+    val rv = RemoteViews(ctx.packageName, R.layout.widget_dday_row)
+    rv.setTextViewText(R.id.dd_l, ddayLabel(e.startDay, today))
+    rv.setTextColor(R.id.dd_l, if (e.startDay == today) C.RED else C.ACCENT)
+    val tt = stripPrefix(e.title)
+    val sbk = SpannableStringBuilder(tt)
+    sbk.setSpan(ForegroundColorSpan(C.TEXT), 0, tt.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+    if (e.kind.isNotEmpty()) {
+        val st0 = sbk.length
+        sbk.append("\n").append(e.kind)
+        sbk.setSpan(ForegroundColorSpan(kindColor(e.kind)), st0 + 1, sbk.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sbk.setSpan(android.text.style.RelativeSizeSpan(0.8f), st0 + 1, sbk.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+    rv.setTextViewText(R.id.dd_t, sbk)
+    rv.setOnClickFillInIntent(R.id.dd_row, Intent().setData(Uri.parse("ddcal://day/${e.startDay}/view")).putExtra("date", e.startDay.toString()))
+    return rv
+}
+
+class DdayService : android.widget.RemoteViewsService() {
+    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
+        val ctx = applicationContext
+        val wid = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
+        return object : RemoteViewsFactory {
+            var items: List<Ev> = emptyList()
+            override fun onCreate() { Themes.apply(ctx); items = ddayItems(ctx, wid) }
+            override fun onDataSetChanged() { Themes.apply(ctx); items = ddayItems(ctx, wid) }
+            override fun onDestroy() {}
+            override fun getCount() = items.size
+            override fun getViewAt(position: Int): RemoteViews =
+                if (position in items.indices) ddayRow(ctx, items[position], LocalDate.now()) else RemoteViews(ctx.packageName, R.layout.widget_dday_row)
+            override fun getLoadingView(): RemoteViews? = null
+            override fun getViewTypeCount() = 1
+            override fun getItemId(position: Int) = position.toLong()
+            override fun hasStableIds() = false
+        }
+    }
+}
+
+fun buildDday(ctx: Context, id: Int, type: String, kind: String, opacity: Int, err: Boolean, maxRows: Int = 0): RemoteViews {
     val rv = RemoteViews(ctx.packageName, R.layout.widget_dday)
     val suffix = if (kind.isNotEmpty()) " · $kind" else if (type.isNotEmpty()) " · " + Notion.typeName(type) else ""
     WidgetUpdater.bgAndHeader(ctx, rv, id, opacity, "D-day$suffix", err)
-    val today = LocalDate.now()
-    val items = filterEvents(ctx, Store.ddays(ctx), type, kind).filter { !it.done && !it.startDay.isBefore(today) }.sortedBy { it.startDay }
-    rv.setViewVisibility(R.id.dd_empty, if (items.isEmpty()) View.VISIBLE else View.GONE)
+    val empty = ddayItems(ctx, id).isEmpty()
+    rv.setViewVisibility(R.id.dd_empty, if (empty) View.VISIBLE else View.GONE)
+    rv.setViewVisibility(R.id.dd_list, if (empty) View.GONE else View.VISIBLE)
     rv.setTextViewText(R.id.dd_empty, "일정을 길게 눌러 ‘D-day 로 표시’를 고르세요")
     rv.setTextColor(R.id.dd_empty, C.SUB)
-    val r = intArrayOf(R.id.dd_r0, R.id.dd_r1, R.id.dd_r2, R.id.dd_r3)
-    val l = intArrayOf(R.id.dd_l0, R.id.dd_l1, R.id.dd_l2, R.id.dd_l3)
-    val t = intArrayOf(R.id.dd_t0, R.id.dd_t1, R.id.dd_t2, R.id.dd_t3)
-    for (i in 0 until 4) {
-        if (i >= maxRows || i >= items.size) { rv.setViewVisibility(r[i], View.GONE); continue }
-        val e = items[i]
-        rv.setViewVisibility(r[i], View.VISIBLE)
-        rv.setTextViewText(l[i], ddayLabel(e.startDay, today))
-        rv.setTextColor(l[i], if (e.startDay == today) C.RED else C.ACCENT)
-        val tt = stripPrefix(e.title)
-        val sbk = SpannableStringBuilder(tt)
-        sbk.setSpan(ForegroundColorSpan(C.TEXT), 0, tt.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-        if (e.kind.isNotEmpty()) {
-            val st0 = sbk.length
-            sbk.append("\n").append(e.kind)
-            sbk.setSpan(ForegroundColorSpan(kindColor(e.kind)), st0 + 1, sbk.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            sbk.setSpan(android.text.style.RelativeSizeSpan(0.8f), st0 + 1, sbk.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        rv.setTextViewText(t[i], sbk)
-        rv.setTextColor(t[i], C.TEXT)
-        rv.setOnClickPendingIntent(r[i], dayPending(ctx, e.startDay, 500 + id * 10 + i))
-    }
+    val svc = Intent(ctx, DdayService::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+    svc.data = Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))
+    rv.setRemoteAdapter(R.id.dd_list, svc)
+    rv.setPendingIntentTemplate(R.id.dd_list, PendingIntent.getActivity(ctx, 700 + id,
+        Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE))
     return rv
 }

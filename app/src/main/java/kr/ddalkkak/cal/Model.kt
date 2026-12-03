@@ -139,6 +139,8 @@ fun gridRows(ym: YearMonth): Int {
 object Store {
     private fun p(c: Context) = c.getSharedPreferences("cal", Context.MODE_PRIVATE)
 
+    fun fontScale(c: Context): Float = p(c).getFloat("fontscale", 1f)
+    fun setFontScale(c: Context, v: Float) { p(c).edit().putFloat("fontscale", v).apply() }
     fun theme(c: Context): String = p(c).getString("theme", "notion") ?: "notion"
     fun setTheme(c: Context, k: String) { p(c).edit().putString("theme", k).apply() }
 

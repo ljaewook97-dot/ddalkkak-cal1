@@ -7,6 +7,7 @@
     android:targetCellWidth="3"
     android:targetCellHeight="2"
     android:updatePeriodMillis="1800000"
+    android:previewImage="@drawable/preview_dday"
     android:initialLayout="@layout/widget_dday"
     android:resizeMode="horizontal|vertical"
     android:configure="kr.ddalkkak.cal.WidgetConfigActivity"

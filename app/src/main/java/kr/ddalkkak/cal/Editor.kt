@@ -471,6 +471,17 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
     var repCount = 4
     val repNames = arrayOf("반복 안 함", "매일", "매주", "2주마다", "매월", "매년 (양력)", "매년 (음력)")
     var ddayOn = ev?.dday ?: false
+    val moreBox = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+    val moreToggle = TextView(act).apply {
+        textSize = 13f; setTextColor(C.ACCENT); paint.isFakeBoldText = true
+        setPadding(act.dp(4), act.dp(14), act.dp(4), act.dp(6))
+    }
+    fun moreRefresh() { moreToggle.text = if (moreBox.visibility == View.VISIBLE) "더보기 접기 ▴" else "더보기 (반복 · D-day${if (ev != null) " · 완료" else ""}) ▾" }
+    moreToggle.setOnClickListener { moreBox.visibility = if (moreBox.visibility == View.VISIBLE) View.GONE else View.VISIBLE; moreRefresh() }
+    if (ddayOn || ev?.done == true) moreBox.visibility = View.VISIBLE
+    moreRefresh()
+    root.addView(moreToggle)
+    root.addView(moreBox)
     if (ev == null) {
         val rRep = edRow("반복").also { it.clear.visibility = View.GONE; it.view.background = rounded(act, C.SEL, 16) }
         fun repRefresh() {
@@ -493,8 +504,8 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
             d.show(); styleDialog(act, d)
         }
         repRefresh()
-        root.addView(rRep.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(14) })
-        root.addView(TextView(act).apply {
+        moreBox.addView(rRep.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(14) })
+        moreBox.addView(TextView(act).apply {
             text = "반복은 노션에 같은 일정을 여러 개 만드는 방식이에요"
             textSize = 11f; setTextColor(C.SUB); setPadding(act.dp(4), act.dp(4), 0, 0)
         })
@@ -506,7 +517,7 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
         setButtonDrawable(R.drawable.cb_round)
         setPadding(act.dp(10), act.dp(10), 0, act.dp(10))
     }
-    root.addView(cbDday, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = act.dp(10) })
+    moreBox.addView(cbDday, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = act.dp(10) })
 
     val cbDone = CheckBox(act).apply {
         text = "완료"
@@ -515,7 +526,7 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
         setButtonDrawable(R.drawable.cb_round)
         setPadding(act.dp(10), act.dp(10), 0, act.dp(10))
     }
-    if (ev != null) root.addView(cbDone, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = act.dp(10) })
+    if (ev != null) moreBox.addView(cbDone, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = act.dp(10) })
 
     refresh()
 

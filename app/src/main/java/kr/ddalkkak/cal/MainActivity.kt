@@ -19,6 +19,14 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 class MainActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) {
+        val fs = Store.fontScale(base)
+        if (fs == 1f) { super.attachBaseContext(base); return }
+        val cfg = android.content.res.Configuration(base.resources.configuration)
+        cfg.fontScale = base.resources.configuration.fontScale * fs
+        super.attachBaseContext(base.createConfigurationContext(cfg))
+    }
+
     private lateinit var monthView: MonthView
     private lateinit var tvYear: TextView
     private lateinit var tvMonth: TextView
@@ -262,9 +270,27 @@ class MainActivity : Activity() {
             paint.isFakeBoldText = true
             setPadding(dp(8), dp(12), dp(6), dp(6))
         }
+        // 손잡이: 아래로 쓸어내리면 일정 패널이 접히고 달력이 커진다
+        panel.addView(View(this).apply {
+            background = rounded(this@MainActivity, C.LINE, 3)
+        }, LinearLayout.LayoutParams(dp(36), dp(4)).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL; topMargin = dp(6) })
         panel.addView(tvDay)
         dayBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(dayBox) }
+        var downY = 0f; var fired = false
+        val collapser = View.OnTouchListener { v, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { downY = e.rawY; fired = false }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val atTop = v !is ScrollView || v.scrollY == 0
+                    if (!fired && atTop && e.rawY - downY > dp(56)) { fired = true; setPanel(false); render() }
+                }
+            }
+            false
+        }
+        scroll.setOnTouchListener(collapser)
+        tvDay.setOnTouchListener(collapser)
+        panel.setOnTouchListener(collapser)
         panel.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         col.addView(panel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0f))
 
@@ -288,13 +314,23 @@ class MainActivity : Activity() {
     }
 
     fun openMenu() {
-        val items = arrayOf("테마 선택", "노션 연동 설정", if (Store.lunarOn(this)) "음력 표시 끄기" else "음력 표시 켜기")
+        val items = arrayOf("테마 선택", "노션 연동 설정", if (Store.lunarOn(this)) "음력 표시 끄기" else "음력 표시 켜기", "글자 크기")
         val d = android.app.AlertDialog.Builder(this, if (C.LIGHT) android.R.style.Theme_Material_Light_Dialog_Alert else android.R.style.Theme_Material_Dialog_Alert)
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> showThemePicker(this)
                     1 -> showSettings(this) { load() }
-                    else -> { Store.setLunarOn(this, !Store.lunarOn(this)); render(); WidgetUpdater.render(applicationContext) }
+                    2 -> { Store.setLunarOn(this, !Store.lunarOn(this)); render(); WidgetUpdater.render(applicationContext) }
+                    else -> {
+                        val names = arrayOf("작게", "보통", "크게", "아주 크게")
+                        val vals = floatArrayOf(0.9f, 1f, 1.15f, 1.3f)
+                        val cur = vals.indexOfFirst { it == Store.fontScale(this) }.let { if (it < 0) 1 else it }
+                        val d2 = android.app.AlertDialog.Builder(this, if (C.LIGHT) android.R.style.Theme_Material_Light_Dialog_Alert else android.R.style.Theme_Material_Dialog_Alert)
+                            .setTitle("글자 크기")
+                            .setSingleChoiceItems(names, cur) { dlg, i -> Store.setFontScale(this, vals[i]); dlg.dismiss(); recreate() }
+                            .create()
+                        d2.show(); d2.window?.setBackgroundDrawable(rounded(this, C.CARD, 24))
+                    }
                 }
             }.create()
         d.show()

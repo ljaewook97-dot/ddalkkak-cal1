@@ -19,6 +19,14 @@ import java.util.Locale
 
 /** 일정 검색: 제목 · 그룹 이름 · 날짜(12/3, 2026-12-03)로 찾는다 */
 class SearchActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) {
+        val fs = Store.fontScale(base)
+        if (fs == 1f) { super.attachBaseContext(base); return }
+        val cfg = android.content.res.Configuration(base.resources.configuration)
+        cfg.fontScale = base.resources.configuration.fontScale * fs
+        super.attachBaseContext(base.createConfigurationContext(cfg))
+    }
+
     private lateinit var box: LinearLayout
     private lateinit var status: TextView
     private lateinit var et: EditText

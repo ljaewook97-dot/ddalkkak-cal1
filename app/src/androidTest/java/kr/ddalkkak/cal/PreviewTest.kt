@@ -363,7 +363,11 @@ class PreviewTest {
             parent.addView(buildAgenda(ctx, 1, "", "", 85, false, 9).apply(ctx, parent), FrameLayout.LayoutParams(-1, -1))
             save(parent, 300, 300, "widget_agenda")
             val p2 = FrameLayout(ctx)
-            p2.addView(buildDday(ctx, 1, "", "", 85, false, 4).apply(ctx, p2), FrameLayout.LayoutParams(-1, -1))
+            val rvD = buildDday(ctx, 1, "", "", 85, false)
+            val coll = android.widget.RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(1)
+            ddayItems(ctx, 1).forEachIndexed { i, ev -> coll.addItem(i.toLong(), ddayRow(ctx, ev, t)) }
+            rvD.setRemoteAdapter(R.id.dd_list, coll.build())
+            p2.addView(rvD.apply(ctx, p2), FrameLayout.LayoutParams(-1, -1))
             save(p2, 250, 190, "widget_dday")
         }
         val act = inst.startActivitySync(
