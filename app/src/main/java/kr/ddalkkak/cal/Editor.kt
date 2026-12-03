@@ -620,7 +620,14 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
                 } finally { bodyBusy = false }
             }
             for (sp in e.getSpans(0, e.length, android.text.style.StyleSpan::class.java)) e.removeSpan(sp)
-            for (m in Regex("\\*\\*(.+?)\\*\\*").findAll(e)) e.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), m.range.first, m.range.last + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            for (sp in e.getSpans(0, e.length, android.text.style.RelativeSizeSpan::class.java)) e.removeSpan(sp)
+            for (m in Regex("\\*\\*(.+?)\\*\\*").findAll(e)) {
+                val a = m.range.first; val z = m.range.last + 1
+                e.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), a, z, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                // ** 표시는 거의 안 보이게 줄인다
+                e.setSpan(android.text.style.RelativeSizeSpan(0.01f), a, a + 2, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                e.setSpan(android.text.style.RelativeSizeSpan(0.01f), z - 2, z, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
         }
     })
     fun lockBody(msg: String) {
