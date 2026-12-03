@@ -364,11 +364,14 @@ class PreviewTest {
             save(parent, 300, 300, "widget_agenda")
             val p2 = FrameLayout(ctx)
             val rvD = buildDday(ctx, 1, "", "", 85, false)
-            val coll = android.widget.RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(1)
-            ddayItems(ctx, 1).forEachIndexed { i, ev -> coll.addItem(i.toLong(), ddayRow(ctx, ev, t)) }
-            rvD.setRemoteAdapter(R.id.dd_list, coll.build())
-            p2.addView(rvD.apply(ctx, p2), FrameLayout.LayoutParams(-1, -1))
-            save(p2, 250, 190, "widget_dday")
+            val vD = rvD.apply(ctx, p2)
+            val lst = vD.findViewById<android.widget.ListView>(R.id.dd_list)
+            val holder = lst.parent as android.view.ViewGroup
+            val idx = holder.indexOfChild(lst); holder.removeView(lst)
+            val ll = android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.VERTICAL }
+            ddayItems(ctx, 1).forEach { ev -> ll.addView(ddayRow(ctx, ev, t).apply(ctx, ll)) }
+            holder.addView(ll, idx, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
+            p2.addView(vD, FrameLayout.LayoutParams(-1, -1))
             save(p2, 250, 190, "widget_dday")
         }
         val act = inst.startActivitySync(
