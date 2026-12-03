@@ -1,6 +1,6 @@
 package kr.ddalkkak.cal
 
-import android.icu.util.ChineseCalendar
+import android.icu.util.Calendar
 import android.icu.util.TimeZone
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -21,17 +21,18 @@ object Holidays {
     /** 음력 m월 day일(평달)을 양력으로. 윤달이 끼어도 월 번호가 틀어지지 않게 하루씩 훑으며 센다. */
     private fun lunar(y: Int, m: Int, day: Int): LocalDate {
         val zone = ZoneId.of("Asia/Seoul")
-        val cal = ChineseCalendar(TimeZone.getTimeZone("Asia/Seoul"))
+        // 한국 음력(단기력): 중국 음력은 시간대가 달라 합삭이 자정 근처면 하루 어긋난다 (예: 2023 석가탄신일)
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Seoul"), android.icu.util.ULocale("ko_KR@calendar=dangi"))
         var d = LocalDate.of(y, 1, 1)
         var n = 0
         var started = false
         for (i in 0 until 420) {
             cal.timeInMillis = d.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
-            val dom = cal.get(ChineseCalendar.DAY_OF_MONTH)
-            val leap = cal.get(ChineseCalendar.IS_LEAP_MONTH) == 1
+            val dom = cal.get(Calendar.DAY_OF_MONTH)
+            val leap = cal.get(Calendar.IS_LEAP_MONTH) == 1
             if (dom == 1) {
                 if (!started) {
-                    if (cal.get(ChineseCalendar.MONTH) == 0 && !leap) { started = true; n = 1 }
+                    if (cal.get(Calendar.MONTH) == 0 && !leap) { started = true; n = 1 }
                 } else if (!leap) n++
             }
             if (started && n == m && !leap && dom == day) return d
