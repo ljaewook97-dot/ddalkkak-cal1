@@ -226,6 +226,10 @@ class MainActivity : Activity() {
         col.addView(filterBox)
 
         monthView = MonthView(this)
+        monthView.onVSwipe = { down ->
+            if (down && panelOpen) { setPanel(false); render() }
+            else if (!down && !panelOpen) { setPanel(true); render() }
+        }
         monthView.onSelect = { d ->
             if (panelOpen && d == sel) {
                 setPanel(false)               // 같은 날을 다시 누르면 접기
@@ -263,7 +267,14 @@ class MainActivity : Activity() {
         col.addView(tvStatus)
 
         // 하단 일정 패널: 평소엔 접혀 있고(달력만 크게), 날짜를 누르면 부드럽게 펼쳐진다
-        panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; visibility = View.GONE
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(C.CARD); val r = dp(24).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            }
+            setPadding(dp(10), 0, dp(10), 0)
+            elevation = dp(6).toFloat()
+        }
         tvDay = TextView(this).apply {
             textSize = 15f
             setTextColor(C.TEXT)

@@ -360,7 +360,15 @@ class PreviewTest {
         Store.saveDdays(ctx, dd)
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             val parent = FrameLayout(ctx)
-            parent.addView(buildAgenda(ctx, 1, "", "", 85, false, 9).apply(ctx, parent), FrameLayout.LayoutParams(-1, -1))
+            val vA = buildAgenda(ctx, 1, "", "", 85, false).apply(ctx, parent)
+            val lstA = vA.findViewById<android.widget.ListView>(R.id.ag_list)
+            val hA = lstA.parent as android.view.ViewGroup
+            val iA = hA.indexOfChild(lstA); hA.removeView(lstA)
+            val llA = android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.VERTICAL }
+            val aItems = agendaEvents(ctx, "", "", 14)
+            for (k in aItems.indices) llA.addView(agendaRow(ctx, aItems, k).apply(ctx, llA))
+            hA.addView(llA, iA, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
+            parent.addView(vA, FrameLayout.LayoutParams(-1, -1))
             save(parent, 300, 300, "widget_agenda")
             val p2 = FrameLayout(ctx)
             val rvD = buildDday(ctx, 1, "", "", 85, false)
@@ -390,6 +398,8 @@ class PreviewTest {
         shot("scr_undo")
         inst.runOnMainSync { showEditor(act, null, t) {} }
         shot("scr_editor_repeat")
+        inst.runOnMainSync { showEditor(act, evs[4], t) {} }
+        shot("scr_editor_edit")
         inst.runOnMainSync { act.previewSet(YearMonth.from(t), t, evs, true) }
         inst.runOnMainSync {
             val bmpI = Bitmap.createBitmap(432, 432, Bitmap.Config.ARGB_8888)

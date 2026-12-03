@@ -299,44 +299,70 @@ fun WidgetUpdater.renderAgenda(ctx: Context) {
     if (ids.isEmpty()) return
     Themes.apply(ctx)
     for (id in ids) {
-        val h = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).let { if (it <= 0) 200 else it }
-        val rv = buildAgenda(ctx, id, Store.widgetType(ctx, id), Store.widgetKind(ctx, id), Store.widgetOpacity(ctx, id), Store.widgetErr(ctx), ((h - 50) / 26).coerceIn(2, 9))
+        val rv = buildAgenda(ctx, id, Store.widgetType(ctx, id), Store.widgetKind(ctx, id), Store.widgetOpacity(ctx, id), Store.widgetErr(ctx))
         mgr.updateAppWidget(id, rv)
+        mgr.notifyAppWidgetViewDataChanged(id, R.id.ag_list)
     }
 }
 
-fun buildAgenda(ctx: Context, id: Int, type: String, kind: String, opacity: Int, err: Boolean, maxRows: Int): RemoteViews {
+fun agendaRow(ctx: Context, items: List<Pair<LocalDate, Ev>>, i: Int): RemoteViews {
+    val rv = RemoteViews(ctx.packageName, R.layout.widget_agenda_row)
+    val (d, e) = items[i]
+    val sb = SpannableStringBuilder()
+    if (i == 0 || items[i - 1].first != d) {
+        val lab = agendaDayLabel(d) + "  "
+        sb.append(lab)
+        val hol = d.dayOfWeek.value == 7 || Holidays.isHoliday(d)
+        sb.setSpan(ForegroundColorSpan(if (d == LocalDate.now()) C.ACCENT else if (hol) C.RED else C.SUB), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sb.setSpan(StyleSpan(Typeface.BOLD), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+    } else sb.append("        ")
+    val s0 = sb.length
+    sb.append("● ")
+    sb.setSpan(ForegroundColorSpan(kindColor(e.kind)), s0, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+    val s1 = sb.length
+    sb.append((if (e.time.isNotEmpty()) e.time + " " else "") + stripPrefix(e.title))
+    sb.setSpan(ForegroundColorSpan(C.TEXT), s1, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+    rv.setTextViewText(R.id.ag_row, sb)
+    rv.setOnClickFillInIntent(R.id.ag_row, Intent().setData(Uri.parse("ddcal://day/$d/view")).putExtra("date", d.toString()))
+    return rv
+}
+
+class AgendaService : android.widget.RemoteViewsService() {
+    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
+        val ctx = applicationContext
+        val wid = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
+        return object : RemoteViewsFactory {
+            var items: List<Pair<LocalDate, Ev>> = emptyList()
+            fun load() { Themes.apply(ctx); items = agendaEvents(ctx, Store.widgetType(ctx, wid), Store.widgetKind(ctx, wid), 14) }
+            override fun onCreate() = load()
+            override fun onDataSetChanged() = load()
+            override fun onDestroy() {}
+            override fun getCount() = items.size
+            override fun getViewAt(position: Int): RemoteViews =
+                if (position in items.indices) agendaRow(ctx, items, position) else RemoteViews(ctx.packageName, R.layout.widget_agenda_row)
+            override fun getLoadingView(): RemoteViews? = null
+            override fun getViewTypeCount() = 1
+            override fun getItemId(position: Int) = position.toLong()
+            override fun hasStableIds() = false
+        }
+    }
+}
+
+fun buildAgenda(ctx: Context, id: Int, type: String, kind: String, opacity: Int, err: Boolean, maxRows: Int = 0): RemoteViews {
     val rv = RemoteViews(ctx.packageName, R.layout.widget_agenda)
     val suffix = if (kind.isNotEmpty()) " · $kind" else if (type.isNotEmpty()) " · " + Notion.typeName(type) else ""
     WidgetUpdater.bgAndHeader(ctx, rv, id, opacity, "다가오는 일정$suffix", err)
-    val items = agendaEvents(ctx, type, kind)
-    val rowIds = intArrayOf(R.id.ag_0, R.id.ag_1, R.id.ag_2, R.id.ag_3, R.id.ag_4, R.id.ag_5, R.id.ag_6, R.id.ag_7, R.id.ag_8)
-    rv.setViewVisibility(R.id.ag_empty, if (items.isEmpty()) View.VISIBLE else View.GONE)
-    rv.setTextViewText(R.id.ag_empty, "7일 안에 일정이 없어요")
+    val empty = agendaEvents(ctx, type, kind, 14).isEmpty()
+    rv.setViewVisibility(R.id.ag_empty, if (empty) View.VISIBLE else View.GONE)
+    rv.setViewVisibility(R.id.ag_list, if (empty) View.GONE else View.VISIBLE)
+    rv.setTextViewText(R.id.ag_empty, "2주 안에 일정이 없어요")
     rv.setTextColor(R.id.ag_empty, C.SUB)
-    var lastDay: LocalDate? = null
-    for ((i, rid) in rowIds.withIndex()) {
-        if (i >= maxRows || i >= items.size) { rv.setViewVisibility(rid, View.GONE); continue }
-        val (d, e) = items[i]
-        val sb = SpannableStringBuilder()
-        if (d != lastDay) {
-            val lab = agendaDayLabel(d) + "  "
-            sb.append(lab)
-            val hol = d.dayOfWeek.value == 7 || Holidays.isHoliday(d)
-            sb.setSpan(ForegroundColorSpan(if (d == LocalDate.now()) C.ACCENT else if (hol) C.RED else C.SUB), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            sb.setSpan(StyleSpan(Typeface.BOLD), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            lastDay = d
-        } else sb.append("        ")
-        val s0 = sb.length
-        sb.append("● ")
-        sb.setSpan(ForegroundColorSpan(kindColor(e.kind)), s0, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-        val s1 = sb.length
-        sb.append((if (e.time.isNotEmpty()) e.time + " " else "") + stripPrefix(e.title))
-        sb.setSpan(ForegroundColorSpan(C.TEXT), s1, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-        rv.setViewVisibility(rid, View.VISIBLE)
-        rv.setTextViewText(rid, sb)
-        rv.setOnClickPendingIntent(rid, dayPending(ctx, d, 400 + id * 10 + i))
-    }
+    val svc = Intent(ctx, AgendaService::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+    svc.data = Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))
+    rv.setRemoteAdapter(R.id.ag_list, svc)
+    rv.setPendingIntentTemplate(R.id.ag_list, PendingIntent.getActivity(ctx, 800 + id,
+        Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE))
     return rv
 }
 

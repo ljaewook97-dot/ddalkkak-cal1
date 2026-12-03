@@ -11,6 +11,7 @@ import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.graphics.Color
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -89,6 +90,35 @@ private fun undoDelete(act: Activity, ev: Ev, onChanged: () -> Unit) {
 }
 
 /** 어두운 둥근 카드 + 포인트색 버튼으로 다이얼로그를 꾸민다 */
+private fun sheetHeader(act: Activity, text: String) = LinearLayout(act).apply {
+    orientation = LinearLayout.VERTICAL
+    addView(View(act).apply { background = rounded(act, C.LINE, 3) },
+        LinearLayout.LayoutParams(act.dp(40), act.dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = act.dp(10) })
+    addView(TextView(act).apply {
+        this.text = text; textSize = 13f; setTextColor(C.ACCENT); paint.isFakeBoldText = true
+        letterSpacing = 0.04f
+        setPadding(act.dp(24), act.dp(14), act.dp(24), 0)
+    })
+}
+
+/** 아래에서 올라오는 시트 모양 + 꽉 찬 저장 버튼 */
+private fun styleSheet(act: Activity, dlg: AlertDialog) {
+    val w = dlg.window ?: return
+    val r = act.dp(28).toFloat()
+    w.setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
+        setColor(C.CARD); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+    })
+    w.setGravity(Gravity.BOTTOM)
+    w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    w.setWindowAnimations(android.R.style.Animation_InputMethod)
+    dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
+        setTextColor(if (C.CHIP_SOLID) C.CHIP_TEXT else Color.parseColor("#06101f"))
+        background = rounded(act, C.ACCENT, 20)
+        paint.isFakeBoldText = true
+        setPadding(act.dp(28), 0, act.dp(28), 0)
+    }
+}
+
 private fun styleDialog(act: Activity, dlg: AlertDialog) {
     dlg.window?.setBackgroundDrawable(rounded(act, C.CARD, 24))
     for (w in intArrayOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)) {
@@ -117,8 +147,11 @@ fun buildDayRows(act: Activity, box: LinearLayout, date: LocalDate, all: List<Ev
         val row = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(act.dp(6), act.dp(10), act.dp(6), act.dp(10))
+            setPadding(act.dp(10), act.dp(10), act.dp(6), act.dp(10))
+            background = rounded(act, C.SEL, 16)
         }
+        row.addView(View(act).apply { background = rounded(act, kindColor(ev.kind), 2) },
+            LinearLayout.LayoutParams(act.dp(4), act.dp(30)).apply { rightMargin = act.dp(10) })
         val cb = CheckBox(act).apply {
             setButtonDrawable(R.drawable.cb_round)
             isChecked = ev.done
@@ -182,7 +215,7 @@ fun buildDayRows(act: Activity, box: LinearLayout, date: LocalDate, all: List<Ev
                 setPadding(act.dp(12), act.dp(2), act.dp(6), act.dp(2))
                 setOnTouchListener { _, me ->
                     if (me.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
-                        row.background = rounded(act, C.CARD, 12)
+                        row.background = rounded(act, C.LINE, 16)
                         row.alpha = 0.55f
                         val clip = android.content.ClipData.newPlainText("ev", ev.id)
                         row.startDragAndDrop(clip, View.DragShadowBuilder(row), ev.id, 0)
@@ -192,10 +225,7 @@ fun buildDayRows(act: Activity, box: LinearLayout, date: LocalDate, all: List<Ev
             }
             row.addView(grip, LinearLayout.LayoutParams(WRAP, WRAP))
         }
-        box.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
-        if (idx < list.size - 1) {
-            box.addView(View(act).apply { setBackgroundColor(C.LINE) }, LinearLayout.LayoutParams(MATCH, 1))
-        }
+        box.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = if (idx == 0) act.dp(4) else act.dp(6) })
     }
     box.setOnDragListener { _, e ->
         val rows = (0 until box.childCount).map { box.getChildAt(it) }.filter { it.tag is String }
@@ -214,7 +244,7 @@ fun buildDayRows(act: Activity, box: LinearLayout, date: LocalDate, all: List<Ev
                 val dragged = e.localState as? String
                 val target = slot(e.y)
                 val others = rows.filter { it.tag != dragged }
-                others.forEachIndexed { i, r -> r.setBackgroundColor(if (i == target) 0x22888888 else 0) }
+                others.forEachIndexed { i, r -> r.background = rounded(act, if (i == target) C.LINE else C.SEL, 16) }
                 (box.parent as? android.widget.ScrollView)?.let { sv ->
                     val yOnScreen = e.y - sv.scrollY
                     if (yOnScreen < act.dp(48)) sv.scrollBy(0, -act.dp(10))
@@ -263,6 +293,7 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
         setHintTextColor(C.SUB)
         background = null
         setSingleLine(true)
+        textSize = 24f; paint.isFakeBoldText = true
         setText(ev?.title ?: "")
         setSelection(text.length)
         setPadding(act.dp(2), act.dp(10), act.dp(2), act.dp(8))
@@ -273,13 +304,18 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
     })
 
     class EdRow(val view: LinearLayout, val value: TextView, val clear: TextView)
-    fun edRow(label: String): EdRow {
+    fun edRow(label: String, icon: Int = 0): EdRow {
         val r = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(act.dp(16), act.dp(14), act.dp(8), act.dp(14))
         }
-        r.addView(TextView(act).apply { text = label; textSize = 13f; setTextColor(C.SUB) }, LinearLayout.LayoutParams(act.dp(62), WRAP))
+        if (icon != 0) r.addView(android.widget.ImageView(act).apply {
+            setImageResource(icon); setColorFilter(C.ACCENT)
+            background = rounded(act, (C.ACCENT and 0x00ffffff) or 0x26000000, 10)
+            setPadding(act.dp(7), act.dp(7), act.dp(7), act.dp(7))
+        }, LinearLayout.LayoutParams(act.dp(34), act.dp(34)).apply { rightMargin = act.dp(12) })
+        r.addView(TextView(act).apply { text = label; textSize = 13f; setTextColor(C.SUB) }, LinearLayout.LayoutParams(act.dp(if (icon != 0) 48 else 62), WRAP))
         val v = TextView(act).apply { textSize = 15f; setTextColor(C.TEXT) }
         r.addView(v, LinearLayout.LayoutParams(0, WRAP, 1f))
         val x = TextView(act).apply {
@@ -289,9 +325,9 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
         r.addView(x)
         return EdRow(r, v, x)
     }
-    val rStart = edRow("날짜").also { it.clear.visibility = View.GONE }
-    val rEnd = edRow("종료일")
-    val rTime = edRow("시간")
+    val rStart = edRow("날짜", R.drawable.ic_ed_cal).also { it.clear.visibility = View.GONE }
+    val rEnd = edRow("종료일", R.drawable.ic_ed_range)
+    val rTime = edRow("시간", R.drawable.ic_ed_clock)
 
     fun dayText(d: LocalDate) = "${d.year}. ${d.monthValue}. ${d.dayOfMonth} (${d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.KOREAN)})"
 
@@ -340,15 +376,31 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
 
     val card = LinearLayout(act).apply {
         orientation = LinearLayout.VERTICAL
-        background = rounded(act, C.SEL, 16)
+        background = rounded(act, C.SEL, 20)
     }
     fun divider() = View(act).apply { setBackgroundColor(C.LINE) }
     card.addView(rStart.view)
-    card.addView(divider(), LinearLayout.LayoutParams(MATCH, 1).apply { leftMargin = act.dp(16) })
+    card.addView(divider(), LinearLayout.LayoutParams(MATCH, 1).apply { leftMargin = act.dp(58); rightMargin = act.dp(14) })
     card.addView(rEnd.view)
-    card.addView(divider(), LinearLayout.LayoutParams(MATCH, 1).apply { leftMargin = act.dp(16) })
+    card.addView(divider(), LinearLayout.LayoutParams(MATCH, 1).apply { leftMargin = act.dp(58); rightMargin = act.dp(14) })
     card.addView(rTime.view)
     root.addView(card, LinearLayout.LayoutParams(MATCH, WRAP))
+    val quick = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+    val today0 = LocalDate.now()
+    for ((lab, dd) in listOf("오늘" to today0, "내일" to today0.plusDays(1), "모레" to today0.plusDays(2), "다음 주" to today0.plusWeeks(1))) {
+        quick.addView(TextView(act).apply {
+            text = lab; textSize = 12.5f; setTextColor(C.ACCENT)
+            setPadding(act.dp(13), act.dp(6), act.dp(13), act.dp(6))
+            background = rounded(act, (C.ACCENT and 0x00ffffff) or 0x22000000, 16)
+            setOnClickListener {
+                start = dd
+                val e = end
+                if (e != null && e.isBefore(start)) end = null
+                refresh()
+            }
+        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = act.dp(6) })
+    }
+    root.addView(quick, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = act.dp(10) })
 
     // ── 그룹: 업무 / 개인 + 그룹 칩 ──
     var selKind = ev?.kind ?: ""
@@ -483,7 +535,7 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
     root.addView(moreToggle)
     root.addView(moreBox)
     if (ev == null) {
-        val rRep = edRow("반복").also { it.clear.visibility = View.GONE; it.view.background = rounded(act, C.SEL, 16) }
+        val rRep = edRow("반복", R.drawable.ic_ed_repeat).also { it.clear.visibility = View.GONE; it.view.background = rounded(act, C.SEL, 16) }
         fun repRefresh() {
             rRep.value.text = if (repKind == 0) "안 함" else "${repNames[repKind]} · ${repCount}${if (repKind >= 5) "년" else "번"}"
             rRep.value.setTextColor(if (repKind == 0) C.SUB else C.ACCENT)
@@ -531,7 +583,7 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
     refresh()
 
     val b = dialogBuilder(act)
-        .setCustomTitle(titleView(act, if (ev == null) "일정 추가" else "일정 수정"))
+        .setCustomTitle(sheetHeader(act, if (ev == null) "새 일정" else "일정 수정"))
         .setView(android.widget.ScrollView(act).apply { addView(root) })
         .setPositiveButton("저장", null)
         .setNegativeButton("취소", null)
@@ -539,6 +591,7 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
     val dlg = b.create()
     dlg.show()
     styleDialog(act, dlg)
+    styleSheet(act, dlg)
 
     dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
         val title = etTitle.text.toString().trim()

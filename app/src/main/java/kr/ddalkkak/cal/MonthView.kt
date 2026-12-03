@@ -19,6 +19,7 @@ import kotlin.math.abs
 class MonthView(ctx: Context) : View(ctx) {
     var onSelect: ((LocalDate) -> Unit)? = null
     var onSwipe: ((Int) -> Unit)? = null
+    var onVSwipe: ((Boolean) -> Unit)? = null   // true = 아래로 쓸어내림
     var onMove: ((Ev, LocalDate, LocalDate) -> Unit)? = null
     var onLongDay: ((LocalDate) -> Unit)? = null
 
@@ -358,6 +359,10 @@ class MonthView(ctx: Context) : View(ctx) {
         override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
             if (abs(vx) > 900f && abs(vx) > abs(vy) * 1.5f) {
                 onSwipe?.invoke(if (vx < 0) 1 else -1)
+                return true
+            }
+            if (abs(vy) > 900f && abs(vy) > abs(vx) * 1.5f) {
+                onVSwipe?.invoke(vy > 0)
                 return true
             }
             return false
