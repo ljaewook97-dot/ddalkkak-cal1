@@ -68,18 +68,28 @@ class CoverWeekWidget : AppWidgetProvider() {
                 val o = mgr.getAppWidgetOptions(id)
                 val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).let { if (it <= 0) 339 else it }
                 val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).let { if (it <= 0) 352 else it }
-                mgr.updateAppWidget(id, build(ctx, Store.coverWeekOffset(ctx), Store.widgetOpacity(ctx, id), w, h))
+                mgr.updateAppWidget(id, build(ctx, Store.coverWeekOffset(ctx), Store.widgetOpacity(ctx, id), w, h, id))
             }
         }
 
-        private fun eventsOn(ctx: Context, d: LocalDate): List<Ev> =
-            sortDay(ctx, d, Store.loadCache(ctx, YearMonth.from(d)).filter { it.covers(d) })
+        private fun eventsOn(ctx: Context, d: LocalDate, wt: String, wk: String): List<Ev> =
+            sortDay(ctx, d, filterEvents(ctx, Store.loadCache(ctx, YearMonth.from(d)), wt, wk).filter { it.covers(d) })
 
-        fun build(ctx: Context, offset: Int, opacity: Int, wDp: Int, hDp: Int): RemoteViews {
+        fun build(ctx: Context, offset: Int, opacity: Int, wDp: Int, hDp: Int, widgetId: Int = 1): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_cover_week)
             val d = ctx.resources.displayMetrics.density
             rv.setInt(R.id.cw_bg, "setColorFilter", C.BG)
             rv.setInt(R.id.cw_bg, "setImageAlpha", opacity.coerceIn(0, 100) * 255 / 100)
+            val wt = Store.widgetType(ctx, widgetId); val wk = Store.widgetKind(ctx, widgetId)
+            // 전체 · 업무 · 개인 탭 (선택한 탭은 알약 배경)
+            for ((i, tab) in listOf(Triple(R.id.cw_f_all, "", 0), Triple(R.id.cw_f_work, "work", 1), Triple(R.id.cw_f_personal, "personal", 2)).withIndex()) {
+                val (vid, type, _) = tab
+                val on = wk.isEmpty() && wt == type
+                rv.setTextColor(vid, if (on) C.TEXT else C.SUB)
+                rv.setInt(vid, "setBackgroundResource", if (on) (if (C.LIGHT) R.drawable.pill_bg_light else R.drawable.pill_bg) else 0)
+                rv.setOnClickPendingIntent(vid, PendingIntent.getBroadcast(ctx, 940 + widgetId * 3 + i, Intent(ctx, CalendarWidget::class.java)
+                    .setAction(WidgetUpdater.ACT_FILTER).putExtra("wid", widgetId).putExtra("type", type), FLAGS))
+            }
             val start = weekStart(offset)
             val today = LocalDate.now()
             val end = start.plusDays(6)
@@ -119,7 +129,7 @@ class CoverWeekWidget : AppWidgetProvider() {
                 val fm = p.fontMetrics
                 c.drawText(day.dayOfMonth.toString(), cx, cy - (fm.ascent + fm.descent) / 2f, p)
                 // 그 날 일정 점 (최대 4개)
-                val evs = eventsOn(ctx, day)
+                val evs = eventsOn(ctx, day, wt, wk)
                 val n = evs.size.coerceAtMost(4)
                 p.style = Paint.Style.FILL
                 for (k in 0 until n) {
@@ -131,9 +141,9 @@ class CoverWeekWidget : AppWidgetProvider() {
 
             // 오늘·내일(다른 주를 보고 있으면 그 주) 일정 목록
             val items = ArrayList<Pair<LocalDate, Ev>>()
-            if (offset == 0) for (day in listOf(today, today.plusDays(1))) eventsOn(ctx, day).filter { !it.done }.forEach { items.add(day to it) }
-            else for (i in 0..6) { val day = start.plusDays(i.toLong()); eventsOn(ctx, day).filter { !it.done }.forEach { items.add(day to it) } }
-            val avail = hDp - 24 - 40 - 88 - 10
+            if (offset == 0) for (day in listOf(today, today.plusDays(1))) eventsOn(ctx, day, wt, wk).filter { !it.done }.forEach { items.add(day to it) }
+            else for (i in 0..6) { val day = start.plusDays(i.toLong()); eventsOn(ctx, day, wt, wk).filter { !it.done }.forEach { items.add(day to it) } }
+            val avail = hDp - 24 - 40 - 34 - 88 - 10
             val maxRows = (avail / 40).coerceIn(2, 8)
             rv.removeAllViews(R.id.cw_list)
             val shown = items.take(maxRows)
