@@ -356,21 +356,19 @@ fun WidgetUpdater.renderAgenda(ctx: Context) {
 fun agendaRow(ctx: Context, items: List<Pair<LocalDate, Ev>>, i: Int): RemoteViews {
     val rv = RemoteViews(ctx.packageName, R.layout.widget_agenda_row)
     val (d, e) = items[i]
-    val sb = SpannableStringBuilder()
+    // 날짜 칸은 고정 폭으로 따로 두어 점·제목이 항상 같은 세로줄에 맞는다
     if (i == 0 || items[i - 1].first != d) {
-        val lab = agendaDayLabel(d) + "  "
-        sb.append(lab)
         val hol = d.dayOfWeek.value == 7 || Holidays.isHoliday(d)
-        sb.setSpan(ForegroundColorSpan(if (d == LocalDate.now()) C.ACCENT else if (hol) C.RED else C.SUB), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-        sb.setSpan(StyleSpan(Typeface.BOLD), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-    } else sb.append("        ")
-    val s0 = sb.length
+        rv.setTextViewText(R.id.ag_date, agendaDayLabel(d))
+        rv.setTextColor(R.id.ag_date, if (d == LocalDate.now()) C.ACCENT else if (hol) C.RED else C.SUB)
+    } else rv.setTextViewText(R.id.ag_date, "")
+    val sb = SpannableStringBuilder()
     sb.append("● ")
-    sb.setSpan(ForegroundColorSpan(kindColor(e.kind)), s0, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+    sb.setSpan(ForegroundColorSpan(kindColor(e.kind)), 0, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
     val s1 = sb.length
     sb.append((if (e.time.isNotEmpty()) e.time + " " else "") + stripPrefix(e.title))
     sb.setSpan(ForegroundColorSpan(C.TEXT), s1, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-    rv.setTextViewText(R.id.ag_row, sb)
+    rv.setTextViewText(R.id.ag_txt, sb)
     rv.setOnClickFillInIntent(R.id.ag_row, Intent().setData(Uri.parse("ddcal://day/$d/view")).putExtra("date", d.toString()))
     return rv
 }
