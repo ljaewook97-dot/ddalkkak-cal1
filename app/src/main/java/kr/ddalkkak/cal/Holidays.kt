@@ -20,10 +20,10 @@ object Holidays {
 
     private val lunarCache = HashMap<LocalDate, String>()
 
-    /** 칸에 작게 적을 음력 표시: 평일은 일(日), 초하루는 "m월" */
+    /** 칸에 작게 적을 음력 표시: "10/11" (음력 월/일) */
     fun lunarLabel(date: LocalDate): String = lunarCache.getOrPut(date) {
         val (_, m, d) = lunarOf(date)
-        if (d == 1) "${m}월" else d.toString()
+        "$m/$d"
     }
 
     /** 음력 m월 day일(평달)을 양력으로. 윤달이 끼어도 월 번호가 틀어지지 않게 하루씩 훑으며 센다. */

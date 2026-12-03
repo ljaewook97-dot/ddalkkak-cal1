@@ -372,6 +372,9 @@ class PreviewTest {
         ) as MainActivity
         inst.runOnMainSync { act.previewSet(YearMonth.from(t), t, evs); act.previewDdays(dd) }
         shot("scr_dday_main")
+        inst.runOnMainSync { act.previewSet(YearMonth.from(t), t, evs, false); act.previewDdays(dd) }
+        shot("scr_calendar_big")
+        inst.runOnMainSync { act.previewSet(YearMonth.from(t), t, evs, true) }
         inst.runOnMainSync { showEditor(act, null, t) {} }
         shot("scr_editor_repeat")
         inst.runOnMainSync { act.finish() }

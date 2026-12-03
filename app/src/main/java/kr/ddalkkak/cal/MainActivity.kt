@@ -31,6 +31,9 @@ class MainActivity : Activity() {
     private lateinit var ddayRow: LinearLayout
     private lateinit var ddayScroll: android.widget.HorizontalScrollView
     private var previewMode = false
+    private lateinit var panel: LinearLayout
+    private var panelOpen = false
+    private var panelAnim: android.animation.ValueAnimator? = null
     private var pendingUpdate: Updater.Info? = null
 
     private var ym: YearMonth = YearMonth.now()
@@ -51,6 +54,7 @@ class MainActivity : Activity() {
         val d = try { LocalDate.parse(ds) } catch (e: Exception) { return }
         sel = d
         ym = YearMonth.from(d)
+        setPanel(true, false)
         showCached()
         i.removeExtra("date")
         if (i.getBooleanExtra("add", false)) {
@@ -141,10 +145,14 @@ class MainActivity : Activity() {
         titleBox.addView(tvMonth)
         bar.addView(titleBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         bar.addView(pill("오늘") {
-            ym = YearMonth.now()
-            sel = LocalDate.now()
-            showCached()
-            load()
+            val dir = if (YearMonth.now().isAfter(ym)) 1 else -1
+            if (YearMonth.now() == ym) {
+                sel = LocalDate.now()
+                if (panelOpen) { render(); fadeDay() }
+            } else animateMonth(dir) {
+                ym = YearMonth.now()
+                sel = LocalDate.now()
+            }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             rightMargin = dp(4)
         })
@@ -192,13 +200,21 @@ class MainActivity : Activity() {
 
         monthView = MonthView(this)
         monthView.onSelect = { d ->
-            sel = d
-            if (YearMonth.from(d) != ym) {
-                ym = YearMonth.from(d)
-                showCached()
-                load()
-            } else {
+            if (panelOpen && d == sel) {
+                setPanel(false)               // 같은 날을 다시 누르면 접기
                 render()
+            } else {
+                val was = panelOpen
+                sel = d
+                setPanel(true)
+                if (YearMonth.from(d) != ym) {
+                    ym = YearMonth.from(d)
+                    showCached()
+                    load()
+                } else {
+                    render()
+                    if (was) fadeDay()
+                }
             }
         }
         monthView.onSwipe = { dir -> moveMonth(dir) }
@@ -214,17 +230,19 @@ class MainActivity : Activity() {
         }
         col.addView(tvStatus)
 
+        // 하단 일정 패널: 평소엔 접혀 있고(달력만 크게), 날짜를 누르면 부드럽게 펼쳐진다
+        panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         tvDay = TextView(this).apply {
             textSize = 15f
             setTextColor(C.TEXT)
             paint.isFakeBoldText = true
             setPadding(dp(8), dp(12), dp(6), dp(6))
         }
-        col.addView(tvDay)
-
+        panel.addView(tvDay)
         dayBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(dayBox) }
-        col.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 2f))
+        panel.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        col.addView(panel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0f))
 
         root.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
@@ -275,10 +293,68 @@ class MainActivity : Activity() {
     }
 
     private fun moveMonth(dir: Int) {
-        ym = ym.plusMonths(dir.toLong())
-        sel = if (ym == YearMonth.now()) LocalDate.now() else ym.atDay(1)
-        showCached()
-        load()
+        animateMonth(dir) {
+            ym = ym.plusMonths(dir.toLong())
+            sel = if (ym == YearMonth.now()) LocalDate.now() else ym.atDay(1)
+        }
+    }
+
+    /** 달이 바뀔 때: 지금 달력이 살짝 밀리며 사라지고, 새 달력이 반대쪽에서 부드럽게 들어온다 */
+    private fun animateMonth(dir: Int, change: () -> Unit) {
+        val w = monthView.width * 0.16f
+        if (panelOpen) setPanel(false)
+        monthView.animate().cancel()
+        monthView.animate().translationX(-dir * w).alpha(0f).setDuration(110)
+            .setInterpolator(android.view.animation.AccelerateInterpolator(1.2f))
+            .withEndAction {
+                change()
+                showCached()
+                load()
+                monthView.translationX = dir * w
+                monthView.animate().translationX(0f).alpha(1f).setDuration(200)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.8f)).start()
+            }.start()
+    }
+
+    /** 하단 일정 패널을 펼치거나 접는다 (달력과 높이를 나눠 갖는 비율을 애니메이션) */
+    private fun setPanel(open: Boolean, animate: Boolean = true) {
+        panelOpen = open
+        panelAnim?.cancel()
+        val to = if (open) 2f else 0f
+        var lp = panel.layoutParams as LinearLayout.LayoutParams
+        if (open) panel.visibility = View.VISIBLE
+        if (!animate) {
+            lp.weight = to
+            panel.layoutParams = lp
+            if (!open) panel.visibility = View.GONE
+            return
+        }
+        panelAnim = android.animation.ValueAnimator.ofFloat(lp.weight, to).apply {
+            duration = 280
+            interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+            addUpdateListener {
+                lp = panel.layoutParams as LinearLayout.LayoutParams
+                lp.weight = it.animatedValue as Float
+                panel.layoutParams = lp
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: android.animation.Animator) {
+                    if (!panelOpen) panel.visibility = View.GONE
+                }
+            })
+            start()
+        }
+    }
+
+    /** 다른 날을 눌렀을 때 일정 목록이 번쩍 바뀌지 않고 스르륵 나타나게 */
+    private fun fadeDay() {
+        panel.animate().cancel()
+        panel.alpha = 0.25f
+        panel.animate().alpha(1f).setDuration(180).start()
+    }
+
+    override fun onBackPressed() {
+        if (panelOpen) { setPanel(false); render() } else super.onBackPressed()
     }
 
     private fun showCached() {
@@ -347,7 +423,7 @@ class MainActivity : Activity() {
                 background = rounded(this@MainActivity, C.CARD, 14)
                 setPadding(dp(12), dp(8), dp(14), dp(8))
                 setOnClickListener {
-                    sel = e.startDay; ym = YearMonth.from(sel); showCached(); load()
+                    sel = e.startDay; ym = YearMonth.from(sel); setPanel(true); showCached(); load()
                 }
             }
             c.addView(TextView(this).apply {
@@ -369,18 +445,19 @@ class MainActivity : Activity() {
         tvYear.text = "${ym.year}"
         tvMonth.text = "${ym.monthValue}월"
         val list = shown()
-        monthView.set(ym, sel, list)
+        monthView.set(ym, if (panelOpen) sel else LocalDate.of(1970, 1, 1), list)
         val hol = Holidays.name(sel)
         tvDay.text = sel.format(DateTimeFormatter.ofPattern("M월 d일 EEEE", Locale.KOREAN)) + (if (hol != null) "  ·  $hol" else "")
         tvDay.setTextColor(if (hol != null) C.RED else C.TEXT)
-        buildDayRows(this, dayBox, sel, list) { load() }
+        if (panelOpen) buildDayRows(this, dayBox, sel, list) { load() }
         buildChips()
         if (!previewMode) buildDdays()
     }
 
     /** 미리보기 전용: 샘플 일정과 필터를 직접 넣는다 */
-    fun previewSet(ym: YearMonth, sel: LocalDate, list: List<Ev>) {
+    fun previewSet(ym: YearMonth, sel: LocalDate, list: List<Ev>, open: Boolean = true) {
         previewMode = true
+        setPanel(open, false)
         this.ym = ym
         this.sel = sel
         events = list

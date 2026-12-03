@@ -150,7 +150,7 @@ class MonthView(ctx: Context) : View(ctx) {
                 pFill.style = Paint.Style.FILL
                 if (date == today) {
                     pFill.color = C.TODAY
-                    c.drawCircle(cx, cyNum, 11f * d, pFill)
+                    c.drawCircle(cx, cyNum, 10f * d, pFill)
                     pNum.color = C.ON_TODAY
                     pNum.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 } else {
@@ -168,10 +168,10 @@ class MonthView(ctx: Context) : View(ctx) {
                 if (showLunar) {
                     val lt = Holidays.lunarLabel(date)
                     val tsz0 = pChip.textSize
-                    pChip.textSize = 7.5f * sd
+                    pChip.textSize = 6.5f * sd
                     pChip.textAlign = Paint.Align.RIGHT
-                    pChip.color = withAlpha(if (lt.endsWith("월")) C.ACCENT else C.SUB, if (inMonth) 200 else 90)
-                    c.drawText(lt, x + cw - 3f * d, y + 11f * d, pChip)
+                    pChip.color = withAlpha(if (lt.endsWith("/1")) C.ACCENT else C.SUB, if (inMonth) 210 else 90)
+                    c.drawText(lt, x + cw - 2f * d, y + 8.5f * d, pChip)
                     pChip.textAlign = Paint.Align.LEFT
                     pChip.textSize = tsz0
                 }
