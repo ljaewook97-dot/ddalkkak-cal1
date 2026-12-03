@@ -193,11 +193,22 @@ fun buildDayRows(act: Activity, box: LinearLayout, date: LocalDate, all: List<Ev
         val parts = ArrayList<String>()
         if (ev.time.isNotEmpty()) parts.add(ev.time)
         if (ev.end.length >= 10 && ev.endDay != ev.startDay) parts.add("~ ${ev.endDay.monthValue}/${ev.endDay.dayOfMonth}")
+        if (ev.place.isNotEmpty()) parts.add("📍 ${ev.place}")
         if (parts.isNotEmpty()) {
             col.addView(TextView(act).apply {
                 text = parts.joinToString("  ")
                 textSize = 12f
                 setTextColor(C.SUB)
+            })
+        }
+        if (ev.memo.isNotEmpty()) {
+            col.addView(TextView(act).apply {
+                text = ev.memo
+                textSize = 12f
+                setTextColor(C.SUB)
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(0, act.dp(2), 0, 0)
             })
         }
         row.addView(col, LinearLayout.LayoutParams(0, WRAP, 1f))
@@ -537,12 +548,26 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
         textSize = 13f; setTextColor(C.ACCENT); paint.isFakeBoldText = true
         setPadding(act.dp(4), act.dp(14), act.dp(4), act.dp(6))
     }
-    fun moreRefresh() { moreToggle.text = if (moreBox.visibility == View.VISIBLE) "더보기 접기 ▴" else "더보기 (반복 · D-day${if (ev != null) " · 완료" else ""}) ▾" }
+    fun moreRefresh() { moreToggle.text = if (moreBox.visibility == View.VISIBLE) "더보기 접기 ▴" else "더보기 (장소 · 메모 · ${if (ev == null) "반복 · " else ""}D-day${if (ev != null) " · 완료" else ""}) ▾" }
     moreToggle.setOnClickListener { moreBox.visibility = if (moreBox.visibility == View.VISIBLE) View.GONE else View.VISIBLE; moreRefresh() }
-    if (ddayOn || ev?.done == true) moreBox.visibility = View.VISIBLE
+    if (ddayOn || ev?.done == true || !ev?.place.isNullOrEmpty() || !ev?.memo.isNullOrEmpty()) moreBox.visibility = View.VISIBLE
     moreRefresh()
     root.addView(moreToggle)
     root.addView(moreBox)
+    fun field(hint: String, multi: Boolean, value: String) = EditText(act).apply {
+        this.hint = hint
+        textSize = 15f
+        setTextColor(C.TEXT); setHintTextColor(C.SUB)
+        background = rounded(act, C.SEL, 16)
+        setPadding(act.dp(16), act.dp(13), act.dp(16), act.dp(13))
+        if (multi) { minLines = 3; gravity = Gravity.TOP; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES }
+        else { setSingleLine(true) }
+        setText(value)
+    }
+    val etPlace = field("장소 (예: 시청 3층 회의실)", false, ev?.place ?: "")
+    val etMemo = field("메모", true, ev?.memo ?: "")
+    moreBox.addView(etPlace, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(6) })
+    moreBox.addView(etMemo, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(8) })
     if (ev == null) {
         val rRep = edRow("반복", R.drawable.ic_ed_repeat).also { it.clear.visibility = View.GONE; it.view.background = rounded(act, C.SEL, 16) }
         fun repRefresh() {
@@ -615,6 +640,9 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
         val app = act.applicationContext
         val typeSel = selType
         val endSnap = end
+        val memoV = etMemo.text.toString().trim()
+        val placeV = etPlace.text.toString().trim()
+        val needExtra = memoV.isNotEmpty() || placeV.isNotEmpty() || (ev != null && (ev.memo.isNotEmpty() || ev.place.isNotEmpty()))
         it.isEnabled = false
         Thread {
             try {
@@ -629,22 +657,67 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
                     }
                 } catch (x: Exception) { false }
                 val ddArg = if (ddOk) wantD else null
+                val exOk = Store.extraOk(app) || (needExtra && try {
+                    Notion.ensureExtraProps(Store.token(app), Store.db(app)).also { ok -> if (ok) Store.setExtraOk(app, true) }
+                } catch (x: Exception) { false })
+                val memoArg = if (exOk) memoV else null
+                val placeArg = if (exOk) placeV else null
+                if (needExtra && !exOk) act.runOnUiThread { Toast.makeText(act, "노션에 ‘메모/장소’ 속성을 만들 수 없어 이번엔 메모·장소를 저장하지 못했어요", Toast.LENGTH_LONG).show() }
                 if (ev == null) {
                     val n = if (repKind == 0) 1 else repCount
-                    for (i in 0 until n) {
-                        val sd = when (repKind) { 1 -> start.plusDays(i.toLong()); 2 -> start.plusWeeks(i.toLong()); 3 -> start.plusWeeks(2L * i); 4 -> start.plusMonths(i.toLong()); 5 -> start.plusYears(i.toLong())
-                            6 -> { val (ly, lm, ld) = Holidays.lunarOf(start); if (i == 0) start else Holidays.solarOfLunar(ly + i, lm, ld) }
-                            else -> start }
-                        val sStr = if (time.isEmpty()) sd.toString() else "${sd}T$time:00${offsetOf(sd, time)}"
-                        val eStr = if (time.isNotEmpty() || endSnap == null) "" else sd.plusDays(java.time.temporal.ChronoUnit.DAYS.between(start, endSnap)).toString()
-                        Notion.create(Store.token(app), Store.db(app), title, sStr, eStr, kind, typeArg, ddArg)
-                        if (i < n - 1) Thread.sleep(340)
+                    val created = ArrayList<String>()
+                    // 반복 일정은 한 건씩 만든다. 중간에 실패하면 이어서 만들지, 만든 걸 취소할지 고르게 한다
+                    fun batch(from: Int) {
+                        var i = from
+                        try {
+                            while (i < n) {
+                                val sd = when (repKind) { 1 -> start.plusDays(i.toLong()); 2 -> start.plusWeeks(i.toLong()); 3 -> start.plusWeeks(2L * i); 4 -> start.plusMonths(i.toLong()); 5 -> start.plusYears(i.toLong())
+                                    6 -> { val (ly, lm, ld) = Holidays.lunarOf(start); if (i == 0) start else Holidays.solarOfLunar(ly + i, lm, ld) }
+                                    else -> start }
+                                val sStr = if (time.isEmpty()) sd.toString() else "${sd}T$time:00${offsetOf(sd, time)}"
+                                val eStr = if (time.isNotEmpty() || endSnap == null) "" else sd.plusDays(java.time.temporal.ChronoUnit.DAYS.between(start, endSnap)).toString()
+                                var tries = 0
+                                while (true) {
+                                    try { created.add(Notion.create(Store.token(app), Store.db(app), title, sStr, eStr, kind, typeArg, ddArg, memoArg, placeArg)); break }
+                                    catch (x: Exception) { if (++tries >= 2) throw x; Thread.sleep(900) }
+                                }
+                                i++
+                                if (i < n) Thread.sleep(340)
+                            }
+                            act.runOnUiThread { dlg.dismiss(); onSaved() }
+                        } catch (x: Exception) {
+                            val at = i
+                            val made = created.size
+                            act.runOnUiThread {
+                                onSaved()
+                                val d2 = dialogBuilder(act)
+                                    .setCustomTitle(titleView(act, "${n}건 중 ${made}건만 만들었어요"))
+                                    .setMessage((x.message ?: "오류") + "\n\n나머지를 이어서 만들까요, 아니면 만든 ${made}건을 취소할까요?")
+                                    .setCancelable(false)
+                                    .setPositiveButton("이어서 만들기") { _, _ -> Thread { batch(at) }.start() }
+                                    .setNeutralButton("만든 것 취소") { _, _ ->
+                                        Thread {
+                                            var fail = 0
+                                            for (id in created) { try { Notion.archive(Store.token(app), id); Thread.sleep(200) } catch (y: Exception) { fail++ } }
+                                            act.runOnUiThread {
+                                                Toast.makeText(act, if (fail == 0) "만든 ${made}건을 취소했어요" else "${fail}건은 취소하지 못했어요 (노션에서 지워 주세요)", Toast.LENGTH_LONG).show()
+                                                dlg.dismiss(); onSaved()
+                                            }
+                                        }.start()
+                                    }
+                                    .setNegativeButton("그대로 두기") { _, _ -> dlg.dismiss() }
+                                    .create()
+                                d2.show(); styleDialog(act, d2)
+                            }
+                        }
                     }
-                }
-                else Notion.update(Store.token(app), ev.id, title, startStr, endStr, kind, done, typeArg, ddArg)
-                act.runOnUiThread {
-                    dlg.dismiss()
-                    onSaved()
+                    batch(0)
+                } else {
+                    Notion.update(Store.token(app), ev.id, title, startStr, endStr, kind, done, typeArg, ddArg, memoArg, placeArg)
+                    act.runOnUiThread {
+                        dlg.dismiss()
+                        onSaved()
+                    }
                 }
             } catch (e: Exception) {
                 act.runOnUiThread {
@@ -864,7 +937,8 @@ fun moveOrCopy(act: Activity, ev: Ev, delta: Long, copy: Boolean, onDone: () -> 
     val app = act.applicationContext
     Thread {
         try {
-            if (copy) Notion.create(Store.token(app), Store.db(app), ev.title, startStr, endStr, ev.kind)
+            if (copy) Notion.create(Store.token(app), Store.db(app), ev.title, startStr, endStr, ev.kind, null, null,
+                if (Store.extraOk(app)) ev.memo else null, if (Store.extraOk(app)) ev.place else null)
             else Notion.update(Store.token(app), ev.id, ev.title, startStr, endStr, ev.kind, ev.done)
             act.runOnUiThread {
                 Toast.makeText(act, (if (copy) "복사했습니다 → " else "옮겼습니다 → ") + "${ns.monthValue}/${ns.dayOfMonth}", Toast.LENGTH_SHORT).show()
@@ -881,24 +955,25 @@ fun moveOrCopy(act: Activity, ev: Ev, delta: Long, copy: Boolean, onDone: () -> 
 
 /** 일정을 꾹 눌렀을 때: 복사 · 날짜 이동 · 삭제 */
 fun showEventMenu(act: Activity, ev: Ev, date: LocalDate, siblings: List<Ev>, onChanged: () -> Unit) {
-    val items = arrayOf("복사 (다른 날짜로)", "날짜 이동", "위로 올리기", "아래로 내리기", if (ev.dday) "D-day 해제" else "D-day 로 표시", "삭제")
+    val items = arrayOf("복제 (같은 날에 하나 더)", "복사 (다른 날짜로)", "날짜 이동", "위로 올리기", "아래로 내리기", if (ev.dday) "D-day 해제" else "D-day 로 표시", "삭제")
     val dlg = dialogBuilder(act)
         .setCustomTitle(titleView(act, stripPrefix(ev.title)))
         .setItems(items) { _, which ->
             when (which) {
-                0, 1 -> {
+                0 -> moveOrCopy(act, ev, 0L, true, onChanged)
+                1, 2 -> {
                     val d = ev.startDay
                     DatePickerDialog(act, { _, y, m, day ->
                         val picked = LocalDate.of(y, m + 1, day)
-                        moveOrCopy(act, ev, java.time.temporal.ChronoUnit.DAYS.between(d, picked), which == 0, onChanged)
+                        moveOrCopy(act, ev, java.time.temporal.ChronoUnit.DAYS.between(d, picked), which == 1, onChanged)
                     }, d.year, d.monthValue - 1, d.dayOfMonth).show()
                 }
-                2, 3 -> {
+                3, 4 -> {
                     // 같은 완료 상태끼리만 자리를 바꾼다
                     val idx = siblings.indexOfFirst { it.id == ev.id }
-                    val j = if (which == 2) idx - 1 else idx + 1
+                    val j = if (which == 3) idx - 1 else idx + 1
                     if (idx < 0 || j < 0 || j >= siblings.size || siblings[j].done != ev.done) {
-                        Toast.makeText(act, if (which == 2) "맨 위예요" else "맨 아래예요", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(act, if (which == 3) "맨 위예요" else "맨 아래예요", Toast.LENGTH_SHORT).show()
                     } else {
                         val ids = siblings.map { it.id }.toMutableList()
                         java.util.Collections.swap(ids, idx, j)
@@ -907,7 +982,7 @@ fun showEventMenu(act: Activity, ev: Ev, date: LocalDate, siblings: List<Ev>, on
                         onChanged()
                     }
                 }
-                4 -> {
+                5 -> {
                     val app = act.applicationContext
                     val want = !ev.dday
                     Thread {

@@ -16,7 +16,9 @@ data class Ev(
     val done: Boolean,
     val kind: String,
     val type: String = "",         // 노션 "분류" 속성: work / personal / 빈 값
-    val dday: Boolean = false      // 노션 "D-day" 체크
+    val dday: Boolean = false,     // 노션 "D-day" 체크
+    val memo: String = "",         // 노션 "메모"
+    val place: String = ""         // 노션 "장소"
 ) {
     val startDay: LocalDate get() = LocalDate.parse(start.substring(0, 10))
     val endDay: LocalDate get() = if (end.length >= 10) LocalDate.parse(end.substring(0, 10)) else startDay
@@ -25,11 +27,11 @@ data class Ev(
     fun covers(d: LocalDate): Boolean = !d.isBefore(startDay) && !d.isAfter(endDay)
 
     fun toJson(): JSONObject =
-        JSONObject().put("id", id).put("t", title).put("s", start).put("e", end).put("d", done).put("k", kind).put("y", type).put("dd", dday)
+        JSONObject().put("id", id).put("t", title).put("s", start).put("e", end).put("d", done).put("k", kind).put("y", type).put("dd", dday).put("mm", memo).put("pl", place)
 
     companion object {
         fun fromJson(o: JSONObject): Ev =
-            Ev(o.getString("id"), o.getString("t"), o.getString("s"), o.optString("e", ""), o.optBoolean("d"), o.optString("k", ""), o.optString("y", ""), o.optBoolean("dd", false))
+            Ev(o.getString("id"), o.getString("t"), o.getString("s"), o.optString("e", ""), o.optBoolean("d"), o.optString("k", ""), o.optString("y", ""), o.optBoolean("dd", false), o.optString("mm", ""), o.optString("pl", ""))
     }
 }
 
@@ -248,6 +250,10 @@ object Store {
     fun setLunarOn(c: Context, v: Boolean) { p(c).edit().putBoolean("lunar", v).apply() }
     fun ddayErr(c: Context): String = p(c).getString("dderr", "") ?: ""
     fun setDdayErr(c: Context, s: String) { p(c).edit().putString("dderr", s).apply() }
+    fun extraOk(c: Context): Boolean = p(c).getBoolean("extraok", false)
+    fun setExtraOk(c: Context, v: Boolean) { p(c).edit().putBoolean("extraok", v).apply() }
+    fun hideDone(c: Context): Boolean = p(c).getBoolean("hidedone", false)
+    fun setHideDone(c: Context, v: Boolean) { p(c).edit().putBoolean("hidedone", v).apply() }
     fun ddayOk(c: Context): Boolean = p(c).getBoolean("ddayok", false)
     fun setDdayOk(c: Context, v: Boolean) { p(c).edit().putBoolean("ddayok", v).apply() }
 
@@ -381,10 +387,13 @@ fun sortDay(ctx: Context, date: LocalDate, list: List<Ev>): List<Ev> {
 fun evType(ctx: Context, ev: Ev): String = ev.type.ifEmpty { Store.groupType(ctx, ev.kind) }
 
 /** 그룹 또는 분류로 일정을 거른다 (둘 다 비면 전체) */
-fun filterEvents(ctx: Context, list: List<Ev>, type: String, kind: String): List<Ev> = when {
-    kind.isNotEmpty() -> list.filter { it.kind == kind }
-    type.isNotEmpty() -> list.filter { evType(ctx, it) == type }
-    else -> list
+fun filterEvents(ctx: Context, list0: List<Ev>, type: String, kind: String): List<Ev> {
+    val list = if (Store.hideDone(ctx)) list0.filter { !it.done } else list0
+    return when {
+        kind.isNotEmpty() -> list.filter { it.kind == kind }
+        type.isNotEmpty() -> list.filter { evType(ctx, it) == type }
+        else -> list
+    }
 }
 
 

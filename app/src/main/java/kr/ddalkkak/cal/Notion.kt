@@ -23,6 +23,8 @@ object Notion {
     const val P_KIND = "구분"
     const val P_TYPE = "분류"
     const val P_DDAY = "D-day"
+    const val P_MEMO = "메모"
+    const val P_PLACE = "장소"
     fun typeName(t: String) = if (t == "personal") "개인" else "업무"
 
     private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
@@ -81,7 +83,13 @@ object Notion {
         val type = when (tn) { "개인" -> "personal"; "업무" -> "work"; else -> "" }
         val title = sb.toString().ifEmpty { "(제목 없음)" }
         val dday = props.optJSONObject(P_DDAY)?.optBoolean("checkbox", false) ?: false
-        return Ev(page.getString("id"), title, start, end, done, kind, type, dday)
+        fun rich(name: String): String {
+            val a = props.optJSONObject(name)?.optJSONArray("rich_text") ?: return ""
+            val b = StringBuilder()
+            for (i in 0 until a.length()) b.append(a.getJSONObject(i).optString("plain_text", ""))
+            return b.toString()
+        }
+        return Ev(page.getString("id"), title, start, end, done, kind, type, dday, rich(P_MEMO), rich(P_PLACE))
     }
 
     fun query(token: String, db: String, from: String, to: String): List<Ev> {
@@ -110,7 +118,7 @@ object Notion {
         return out
     }
 
-    private fun props(title: String, start: String, end: String, kind: String, done: Boolean?, type: String?, dday: Boolean? = null): JSONObject {
+    private fun props(title: String, start: String, end: String, kind: String, done: Boolean?, type: String?, dday: Boolean? = null, memo: String? = null, place: String? = null): JSONObject {
         val p = JSONObject()
         p.put(
             P_TITLE,
@@ -126,18 +134,22 @@ object Notion {
         if (done != null) p.put(P_DONE, JSONObject().put("checkbox", done))
         if (type != null) p.put(P_TYPE, JSONObject().put("select", JSONObject().put("name", typeName(type))))
         if (dday != null) p.put(P_DDAY, JSONObject().put("checkbox", dday))
+        fun rich(v: String) = JSONArray().apply { if (v.isNotEmpty()) put(JSONObject().put("text", JSONObject().put("content", v.take(1900)))) }
+        if (memo != null) p.put(P_MEMO, JSONObject().put("rich_text", rich(memo)))
+        if (place != null) p.put(P_PLACE, JSONObject().put("rich_text", rich(place)))
         return p
     }
 
-    fun create(token: String, db: String, title: String, start: String, end: String, kind: String, type: String? = null, dday: Boolean? = null) {
+    /** 새 일정을 만들고 노션 페이지 id 를 돌려준다 */
+    fun create(token: String, db: String, title: String, start: String, end: String, kind: String, type: String? = null, dday: Boolean? = null, memo: String? = null, place: String? = null): String {
         val body = JSONObject()
             .put("parent", JSONObject().put("database_id", dbPath(db)))
-            .put("properties", props(title, start, end, kind, false, type, dday))
-        call(token, "POST", "/pages", body)
+            .put("properties", props(title, start, end, kind, false, type, dday, memo, place))
+        return call(token, "POST", "/pages", body).optString("id", "")
     }
 
-    fun update(token: String, id: String, title: String, start: String, end: String, kind: String, done: Boolean, type: String? = null, dday: Boolean? = null) {
-        call(token, "PATCH", "/pages/${dbPath(id)}", JSONObject().put("properties", props(title, start, end, kind, done, type, dday)))
+    fun update(token: String, id: String, title: String, start: String, end: String, kind: String, done: Boolean, type: String? = null, dday: Boolean? = null, memo: String? = null, place: String? = null) {
+        call(token, "PATCH", "/pages/${dbPath(id)}", JSONObject().put("properties", props(title, start, end, kind, done, type, dday, memo, place)))
     }
 
     fun setDone(token: String, id: String, done: Boolean) {
@@ -189,6 +201,20 @@ object Notion {
         val ex = res.optJSONObject("properties")?.optJSONObject(P_DDAY)
         if (ex != null) return ex.optString("type") == "checkbox"
         call(token, "PATCH", "/databases/${dbPath(db)}", JSONObject().put("properties", JSONObject().put(P_DDAY, JSONObject().put("checkbox", JSONObject()))))
+        return true
+    }
+
+    /** "메모"·"장소" 글자 속성을 DB 에 만든다. 같은 이름의 다른 종류 속성이 있으면 쓰지 않는다(false) */
+    fun ensureExtraProps(token: String, db: String): Boolean {
+        val res = call(token, "GET", "/databases/${dbPath(db)}")
+        val ps = res.optJSONObject("properties") ?: JSONObject()
+        val add = JSONObject()
+        for (n in listOf(P_MEMO, P_PLACE)) {
+            val ex = ps.optJSONObject(n)
+            if (ex != null) { if (ex.optString("type") != "rich_text") return false }
+            else add.put(n, JSONObject().put("rich_text", JSONObject()))
+        }
+        if (add.length() > 0) call(token, "PATCH", "/databases/${dbPath(db)}", JSONObject().put("properties", add))
         return true
     }
 

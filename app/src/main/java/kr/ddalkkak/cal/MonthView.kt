@@ -199,7 +199,7 @@ class MonthView(ctx: Context) : View(ctx) {
                     pChip.textSize = 6.5f * sd
                     pChip.textAlign = Paint.Align.RIGHT
                     pChip.color = withAlpha(if (lt.endsWith("/1")) C.ACCENT else C.SUB, if (inMonth) 210 else 90)
-                    c.drawText(lt, x + cw - 2f * d, y + 8.5f * d, pChip)
+                    c.drawText(lt, x + cw - 6f * d, y + 9f * d, pChip)
                     pChip.textAlign = Paint.Align.LEFT
                     pChip.textSize = tsz0
                 }

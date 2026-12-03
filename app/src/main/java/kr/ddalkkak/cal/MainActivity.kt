@@ -32,6 +32,10 @@ class MainActivity : Activity() {
     private lateinit var tvYear: TextView
     private lateinit var tvMonth: TextView
     private lateinit var tvStatus: TextView
+    private lateinit var syncBar: android.widget.ProgressBar
+    private lateinit var errBanner: TextView
+    private var errAction: () -> Unit = {}
+    private var wide = false
     private lateinit var tvDay: TextView
     private lateinit var dayBox: LinearLayout
     private lateinit var banner: TextView
@@ -118,11 +122,11 @@ class MainActivity : Activity() {
         handler.removeCallbacks(poll)
     }
 
-    private fun iconBtn(res: Int, onClick: () -> Unit): ImageView =
+    private fun iconBtn(res: Int, pad: Int = 10, onClick: () -> Unit): ImageView =
         ImageView(this).apply {
             setImageResource(res)
             setColorFilter(C.TEXT)
-            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setPadding(dp(pad), dp(pad), dp(pad), dp(pad))
             setOnClickListener { onClick() }
         }
 
@@ -140,6 +144,7 @@ class MainActivity : Activity() {
         }
 
     private fun buildUi() {
+        wide = resources.configuration.screenWidthDp >= 600   // 가로 화면·태블릿: 달력 | 일정 두 칸
         val root = FrameLayout(this).apply { setBackgroundColor(C.BG) }
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -184,8 +189,8 @@ class MainActivity : Activity() {
             background = rounded(this@MainActivity, C.CARD, 22)
             setPadding(dp(2), 0, dp(2), 0)
         }
-        navPill.addView(iconBtn(R.drawable.ic_chevron_left) { moveMonth(-1) })
-        navPill.addView(iconBtn(R.drawable.ic_chevron_right) { moveMonth(1) })
+        navPill.addView(iconBtn(R.drawable.ic_chevron_left, 7) { moveMonth(-1) })
+        navPill.addView(iconBtn(R.drawable.ic_chevron_right, 7) { moveMonth(1) })
         bar.addView(navPill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(4); rightMargin = dp(2) })
         bar.addView(iconBtn(R.drawable.ic_more) { openMenu() })
         col.addView(bar)
@@ -201,6 +206,23 @@ class MainActivity : Activity() {
         col.addView(banner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(8)
         })
+
+        // 동기화 표시: 불러오는 동안 가는 진행 막대, 실패/미설정이면 눈에 띄는 안내 카드
+        syncBar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(C.ACCENT)
+            visibility = View.INVISIBLE
+        }
+        col.addView(syncBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)).apply { bottomMargin = dp(4) })
+        errBanner = TextView(this).apply {
+            textSize = 13f
+            setTextColor(C.TEXT)
+            visibility = View.GONE
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            background = rounded(this@MainActivity, (C.RED and 0x00ffffff) or 0x2e000000, 14)
+            setOnClickListener { errAction() }
+        }
+        col.addView(errBanner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
 
         // 위쪽은 한 줄로: [필터] + 가장 가까운 D-day 1~2개. 필터를 누르면 업무/개인·그룹 줄이 펼쳐진다
         val topRow = LinearLayout(this).apply {
@@ -243,11 +265,13 @@ class MainActivity : Activity() {
 
         monthView = MonthView(this)
         monthView.onVSwipe = { down ->
-            if (down && panelOpen) { setPanel(false); render() }
-            else if (!down && !panelOpen) { setPanel(true); render() }
+            if (!wide) {
+                if (down && panelOpen) { setPanel(false); render() }
+                else if (!down && !panelOpen) { setPanel(true); render() }
+            }
         }
         monthView.onSelect = { d ->
-            if (panelOpen && d == sel) {
+            if (!wide && panelOpen && d == sel) {
                 setPanel(false)               // 같은 날을 다시 누르면 접기
                 render()
             } else {
@@ -273,14 +297,16 @@ class MainActivity : Activity() {
         monthView.onMove = { ev, from, to ->
             moveOrCopy(this, ev, java.time.temporal.ChronoUnit.DAYS.between(from, to), false) { load() }
         }
-        col.addView(monthView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 3f))
+        val body: LinearLayout = if (wide) LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL } else col
+        val left: LinearLayout = if (wide) LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } else col
+        left.addView(monthView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, if (wide) 1f else 3f))
 
         tvStatus = TextView(this).apply {
             textSize = 12f
             setTextColor(C.SUB)
             setPadding(dp(6), dp(4), dp(6), 0)
         }
-        col.addView(tvStatus)
+        left.addView(tvStatus)
 
         // 하단 일정 패널: 평소엔 접혀 있고(달력만 크게), 날짜를 누르면 부드럽게 펼쳐진다
         panel = LinearLayout(this).apply {
@@ -310,7 +336,7 @@ class MainActivity : Activity() {
                 android.view.MotionEvent.ACTION_DOWN -> { downY = e.rawY; fired = false }
                 android.view.MotionEvent.ACTION_MOVE -> {
                     val atTop = v !is ScrollView || v.scrollY == 0
-                    if (!fired && atTop && e.rawY - downY > dp(56)) { fired = true; setPanel(false); render() }
+                    if (!wide && !fired && atTop && e.rawY - downY > dp(56)) { fired = true; setPanel(false); render() }
                 }
             }
             false
@@ -319,7 +345,15 @@ class MainActivity : Activity() {
         tvDay.setOnTouchListener(collapser)
         panel.setOnTouchListener(collapser)
         panel.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        col.addView(panel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0f))
+        if (wide) {
+            body.addView(panel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0f).apply { leftMargin = dp(10) })
+            body.addView(left, 0, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 3f))
+            col.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            panel.background = rounded(this, C.CARD, 24)
+            setPanel(true, false)
+        } else {
+            col.addView(panel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0f))
+        }
 
         root.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
@@ -347,12 +381,13 @@ class MainActivity : Activity() {
     }
 
     fun openMenu() {
-        val items = listOf("🎨  꾸미기 (테마 · 라벨 · 색)", "🔗  노션 연동 설정", if (Store.lunarOn(this)) "🌙  음력 표시 끄기" else "🌙  음력 표시 켜기", "🔠  글자 크기")
+        val items = listOf("🎨  꾸미기 (테마 · 라벨 · 색)", "🔗  노션 연동 설정", if (Store.lunarOn(this)) "🌙  음력 표시 끄기" else "🌙  음력 표시 켜기", if (Store.hideDone(this)) "✅  완료한 일정 보이기" else "✅  완료한 일정 숨기기", "🔠  글자 크기")
         showSheetMenu(this, "설정", items) { which ->
             when (which) {
                 0 -> startActivity(Intent(this, StyleActivity::class.java))
                 1 -> showSettings(this) { load() }
                 2 -> { Store.setLunarOn(this, !Store.lunarOn(this)); render(); WidgetUpdater.render(applicationContext) }
+                3 -> { Store.setHideDone(this, !Store.hideDone(this)); render(); WidgetUpdater.render(applicationContext) }
                 else -> {
                     val names = listOf("작게", "보통", "크게", "아주 크게")
                     val vals = floatArrayOf(0.9f, 1f, 1.15f, 1.3f)
@@ -600,18 +635,30 @@ class MainActivity : Activity() {
         render()
     }
 
+    private fun showErr(msg: String, action: () -> Unit) {
+        errAction = action
+        errBanner.text = msg
+        errBanner.visibility = View.VISIBLE
+    }
+
+    fun previewError(msg: String) { showErr(msg) {}; syncBar.visibility = View.VISIBLE }
+
     private fun load() {
         if (Store.token(this).isEmpty() || Store.db(this).isEmpty()) {
-            tvStatus.text = "설정(⋯)에서 노션 토큰과 일정 DB 주소를 입력하세요"
+            syncBar.visibility = View.INVISIBLE
+            showErr("처음이시네요 👋  노션 토큰과 일정 DB 주소를 입력해야 일정이 보여요.\n눌러서 연결하기") { showSettings(this) { load() } }
             return
         }
         val my = ++seq
         tvStatus.setTextColor(C.SUB)
-        tvStatus.text = "불러오는 중…"
+        tvStatus.text = ""
+        syncBar.visibility = View.VISIBLE
         val target = ym
         Repo.loadAsync(this, target, { list ->
             if (my == seq && !isFinishing) {
                 events = list
+                syncBar.visibility = View.INVISIBLE
+                errBanner.visibility = View.GONE
                 val de = Store.ddayErr(this)
                 tvStatus.text = if (de.isEmpty()) "" else "D-day 불러오기 실패: $de"
                 render()
@@ -619,8 +666,8 @@ class MainActivity : Activity() {
             }
         }, { msg ->
             if (my == seq && !isFinishing) {
-                tvStatus.setTextColor(C.RED)
-                tvStatus.text = msg
+                syncBar.visibility = View.INVISIBLE
+                showErr("동기화에 실패했어요 · $msg\n눌러서 다시 시도 (저장된 일정을 대신 보여드려요)") { load() }
             }
         })
     }
