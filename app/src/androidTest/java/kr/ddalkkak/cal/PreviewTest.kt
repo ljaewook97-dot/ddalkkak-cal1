@@ -391,8 +391,9 @@ class PreviewTest {
             val hA = lstA.parent as android.view.ViewGroup
             val iA = hA.indexOfChild(lstA); hA.removeView(lstA)
             val llA = android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.VERTICAL }
-            val aItems = agendaEvents(ctx, "", "", 14)
-            for (k in aItems.indices) llA.addView(agendaRow(ctx, aItems, k).apply(ctx, llA))
+            val aItems = agendaEvents(ctx, "", "", 30)
+            val aWeek = agendaWeekRows(aItems)
+            for (k in aWeek.indices) llA.addView(agendaRow(ctx, aWeek, k).apply(ctx, llA))
             hA.addView(llA, iA, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
             parent.addView(vA, FrameLayout.LayoutParams(-1, -1))
             save(parent, 300, 300, "widget_agenda")
@@ -526,8 +527,9 @@ class PreviewTest {
             val hA = lstA.parent as android.view.ViewGroup
             val iA = hA.indexOfChild(lstA); hA.removeView(lstA)
             val llA = android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.VERTICAL }
-            val aItems = agendaEvents(ctx, "", "", 14)
-            for (k in aItems.indices) llA.addView(agendaRow(ctx, aItems, k).apply(ctx, llA))
+            val aItems = agendaEvents(ctx, "", "", 30)
+            val aWeek = agendaWeekRows(aItems)
+            for (k in aWeek.indices) llA.addView(agendaRow(ctx, aWeek, k).apply(ctx, llA))
             hA.addView(llA, iA, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
             parent.addView(vA, FrameLayout.LayoutParams(-1, -1))
             save(parent, 300, 300, "widget_agenda_styled")

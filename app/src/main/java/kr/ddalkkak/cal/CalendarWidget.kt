@@ -372,11 +372,39 @@ fun styleLabel(ctx: Context, sb: SpannableStringBuilder, from: Int, to: Int, e: 
     else if (!minimal) sb.setSpan(android.text.style.BackgroundColorSpan((kc and 0xffffff) or 0x40000000), from, to, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
 }
 
-fun agendaRow(ctx: Context, items: List<Pair<LocalDate, Ev>>, i: Int): RemoteViews {
+/** 주 단위 구분: 각 주 맨 앞에 제목 줄(Ev=null)을 끼워 넣는다 (일요일 시작) */
+fun agendaWeekRows(items: List<Pair<LocalDate, Ev>>): List<Pair<LocalDate, Ev?>> {
+    fun ws(d: LocalDate) = d.minusDays((d.dayOfWeek.value % 7).toLong())
+    val out = ArrayList<Pair<LocalDate, Ev?>>()
+    var cur: LocalDate? = null
+    for ((d, e) in items) {
+        val w = ws(d)
+        if (w != cur) { out.add(w to null); cur = w }
+        out.add(d to e)
+    }
+    return out
+}
+
+fun agendaWeekLabel(w: LocalDate): String {
+    val t = LocalDate.now()
+    val base = t.minusDays((t.dayOfWeek.value % 7).toLong())
+    val e = w.plusDays(6)
+    val rng = "${w.monthValue}/${w.dayOfMonth} ~ ${e.monthValue}/${e.dayOfMonth}"
+    return when (w) { base -> "이번 주  $rng"; base.plusDays(7) -> "다음 주  $rng"; else -> rng }
+}
+
+fun agendaRow(ctx: Context, items: List<Pair<LocalDate, Ev?>>, i: Int): RemoteViews {
+    val (d, e0) = items[i]
+    if (e0 == null) {
+        val h = RemoteViews(ctx.packageName, R.layout.widget_agenda_week)
+        h.setTextViewText(R.id.ag_week, agendaWeekLabel(d))
+        h.setTextColor(R.id.ag_week, C.ACCENT)
+        return h
+    }
+    val e = e0
     val rv = RemoteViews(ctx.packageName, R.layout.widget_agenda_row)
-    val (d, e) = items[i]
     // 날짜 칸은 고정 폭으로 따로 두어 라벨이 항상 같은 세로줄에 맞는다
-    if (i == 0 || items[i - 1].first != d) {
+    if (i == 0 || items[i - 1].second == null || items[i - 1].first != d) {
         val hol = d.dayOfWeek.value == 7 || Holidays.isHoliday(d)
         rv.setTextViewText(R.id.ag_date, agendaDayLabel(d))
         rv.setTextColor(R.id.ag_date, if (d == LocalDate.now()) C.ACCENT else if (hol) C.RED else C.SUB)
@@ -442,8 +470,8 @@ class AgendaService : android.widget.RemoteViewsService() {
         val ctx = applicationContext
         val wid = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
         return object : RemoteViewsFactory {
-            var items: List<Pair<LocalDate, Ev>> = emptyList()
-            fun load() { Themes.apply(ctx); items = agendaEvents(ctx, Store.widgetType(ctx, wid), Store.widgetKind(ctx, wid), AGENDA_DAYS) }
+            var items: List<Pair<LocalDate, Ev?>> = emptyList()
+            fun load() { Themes.apply(ctx); items = agendaWeekRows(agendaEvents(ctx, Store.widgetType(ctx, wid), Store.widgetKind(ctx, wid), AGENDA_DAYS)) }
             override fun onCreate() = load()
             override fun onDataSetChanged() = load()
             override fun onDestroy() {}
@@ -451,7 +479,7 @@ class AgendaService : android.widget.RemoteViewsService() {
             override fun getViewAt(position: Int): RemoteViews =
                 if (position in items.indices) { applyWidgetColors(ctx, wid); try { agendaRow(ctx, items, position) } finally { Themes.apply(ctx) } } else RemoteViews(ctx.packageName, R.layout.widget_agenda_row)
             override fun getLoadingView(): RemoteViews? = null
-            override fun getViewTypeCount() = 1
+            override fun getViewTypeCount() = 2
             override fun getItemId(position: Int) = position.toLong()
             override fun hasStableIds() = false
         }
