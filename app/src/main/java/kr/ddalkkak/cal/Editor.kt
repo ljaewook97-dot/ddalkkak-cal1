@@ -315,7 +315,7 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
             background = rounded(act, (C.ACCENT and 0x00ffffff) or 0x26000000, 10)
             setPadding(act.dp(7), act.dp(7), act.dp(7), act.dp(7))
         }, LinearLayout.LayoutParams(act.dp(34), act.dp(34)).apply { rightMargin = act.dp(12) })
-        r.addView(TextView(act).apply { text = label; textSize = 13f; setTextColor(C.SUB) }, LinearLayout.LayoutParams(act.dp(if (icon != 0) 48 else 62), WRAP))
+        r.addView(TextView(act).apply { text = label; textSize = 13f; setTextColor(C.SUB) }, LinearLayout.LayoutParams(act.dp(if (icon != 0) 58 else 62), WRAP))
         val v = TextView(act).apply { textSize = 15f; setTextColor(C.TEXT) }
         r.addView(v, LinearLayout.LayoutParams(0, WRAP, 1f))
         val x = TextView(act).apply {
