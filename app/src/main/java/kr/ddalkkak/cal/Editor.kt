@@ -36,7 +36,7 @@ fun rounded(ctx: Context, color: Int, radiusDp: Int): GradientDrawable =
 private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
-private fun dialogBuilder(act: Activity) = AlertDialog.Builder(act, android.R.style.Theme_Material_Dialog_Alert)
+private fun dialogBuilder(act: Activity) = AlertDialog.Builder(act, if (C.LIGHT) android.R.style.Theme_Material_Light_Dialog_Alert else android.R.style.Theme_Material_Dialog_Alert)
 
 private fun titleView(act: Activity, text: String) = TextView(act).apply {
     this.text = text
@@ -380,6 +380,25 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
 }
 
 /** 노션 토큰 · DB 설정 창 */
+/** 테마 선택 창: 고르면 바로 적용 */
+fun showThemePicker(act: Activity) {
+    val cur = Store.theme(act)
+    val labels = Themes.ALL.map { it.label }.toTypedArray()
+    val dlg = dialogBuilder(act)
+        .setCustomTitle(titleView(act, "테마 선택"))
+        .setSingleChoiceItems(labels, Themes.ALL.indexOfFirst { it.key == cur }.coerceAtLeast(0)) { d, which ->
+            Store.setTheme(act, Themes.ALL[which].key)
+            Themes.apply(Themes.ALL[which])
+            WidgetUpdater.render(act.applicationContext)
+            d.dismiss()
+            act.recreate()
+        }
+        .setNegativeButton("닫기", null)
+        .create()
+    dlg.show()
+    styleDialog(act, dlg)
+}
+
 fun showSettings(act: Activity, onSaved: () -> Unit) {
     val root = LinearLayout(act).apply {
         orientation = LinearLayout.VERTICAL

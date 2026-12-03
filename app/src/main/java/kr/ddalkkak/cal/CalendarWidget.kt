@@ -169,6 +169,7 @@ object WidgetUpdater {
         val light = C.TEXT
         rv.setTextColor(R.id.w_title, light)
         rv.setTextColor(R.id.w_today, light)
+        rv.setInt(R.id.w_today, "setBackgroundResource", if (C.LIGHT) R.drawable.pill_bg_light else R.drawable.pill_bg)
         for (iid in intArrayOf(R.id.w_prev, R.id.w_next, R.id.w_add, R.id.w_cfg)) rv.setInt(iid, "setColorFilter", light)
 
         rv.setTextViewText(R.id.w_title, if (ym.year == LocalDate.now().year) "${ym.monthValue}월" else "${ym.year}년 ${ym.monthValue}월")

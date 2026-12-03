@@ -44,6 +44,7 @@ object C {
     var BLUE = Color.parseColor("#7fb2ff")
     var TODAY = Color.parseColor("#5eb0ff")
     var ON_TODAY = Color.parseColor("#0b1120")   // 오늘 동그라미 안의 숫자색
+    var LIGHT = false
     var CHIP_SOLID = false                         // true: 꽉 찬 색 칩, false: 은은한 배경 + 좌측 띠
     var CHIP_TEXT = Color.parseColor("#e8edf5")
     var palette = intArrayOf(
@@ -59,7 +60,7 @@ class ThemeDef(
     val bg: String, val card: String, val sel: String, val line: String,
     val text: String, val sub: String, val accent: String, val red: String, val blue: String,
     val today: String, val onToday: String, val solid: Boolean, val chipText: String,
-    val palette: List<String>
+    val palette: List<String>, val light: Boolean = false
 )
 
 object Themes {
@@ -74,7 +75,7 @@ object Themes {
             "google", "구글 라이트", "#ffffff", "#f1f3f4", "#e8f0fe", "#e6e8eb",
             "#202124", "#70757a", "#1a73e8", "#d93025", "#1a73e8",
             "#1a73e8", "#ffffff", true, "#ffffff",
-            listOf("#33b679", "#f09300", "#e67c73", "#d50000", "#039be5", "#8e24aa", "#0b8043", "#f6bf26", "#f4511e", "#7cb342", "#3f51b5", "#616161")
+            listOf("#33b679", "#f09300", "#e67c73", "#d50000", "#039be5", "#8e24aa", "#0b8043", "#f6bf26", "#f4511e", "#7cb342", "#3f51b5", "#616161"), true
         ),
         ThemeDef(
             "ios", "소프트 블랙", "#000000", "#1c1c1e", "#2c2c2e", "#1c1c1e",
@@ -90,7 +91,7 @@ object Themes {
         fun c(s: String) = Color.parseColor(s)
         C.BG = c(t.bg); C.CARD = c(t.card); C.CARD_OTHER = c(t.bg); C.SEL = c(t.sel); C.LINE = c(t.line)
         C.TEXT = c(t.text); C.SUB = c(t.sub); C.ACCENT = c(t.accent); C.RED = c(t.red); C.BLUE = c(t.blue)
-        C.TODAY = c(t.today); C.ON_TODAY = c(t.onToday); C.CHIP_SOLID = t.solid; C.CHIP_TEXT = c(t.chipText)
+        C.TODAY = c(t.today); C.ON_TODAY = c(t.onToday); C.CHIP_SOLID = t.solid; C.CHIP_TEXT = c(t.chipText); C.LIGHT = t.light
         C.palette = IntArray(t.palette.size) { c(t.palette[it]) }
     }
 

@@ -12,6 +12,8 @@ import android.widget.TextView
 /** 위젯 설정: 배경 투명도 조절 (위젯 추가 시, 그리고 위젯의 ⋯ 버튼에서 열린다) */
 class WidgetConfigActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        Themes.apply(this)
+        setTheme(if (C.LIGHT) android.R.style.Theme_Material_Light_Dialog else android.R.style.Theme_Material_Dialog)
         super.onCreate(savedInstanceState)
         val id = intent?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
             ?: AppWidgetManager.INVALID_APPWIDGET_ID

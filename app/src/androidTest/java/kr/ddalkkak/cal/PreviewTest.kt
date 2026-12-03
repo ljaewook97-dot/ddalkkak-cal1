@@ -178,5 +178,27 @@ class PreviewTest {
         val e = err
         if (e != null) throw e
     }
+
+    /** 테마를 실제로 고른 상태의 실제 화면(메뉴, 수정 창, 설정 창)을 스크린샷으로 저장 */
+    @Test
+    fun makeThemeScreens() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val ym = YearMonth.now()
+        for (key in listOf("google", "ios", "notion")) {
+            Store.setTheme(ctx, key)
+            val act = inst.startActivitySync(
+                android.content.Intent(ctx, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            ) as MainActivity
+            inst.runOnMainSync { act.openMenu() }
+            shot("scr_${key}_menu")
+            inst.runOnMainSync { act.recreate() }
+            Thread.sleep(800)
+            val ev = sample(ym)[10]
+            inst.runOnMainSync { showEditor(act, ev, ev.startDay) {} }
+            shot("scr_${key}_edit")
+            inst.runOnMainSync { act.finish() }
+        }
+        Store.setTheme(ctx, "notion")
+    }
 }
 

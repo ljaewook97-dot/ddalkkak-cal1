@@ -55,10 +55,15 @@ class MainActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
         Themes.apply(this)
+        setTheme(if (C.LIGHT) android.R.style.Theme_Material_Light_NoActionBar else android.R.style.Theme_Material_NoActionBar)
+        super.onCreate(savedInstanceState)
         window.statusBarColor = C.BG
         window.navigationBarColor = C.BG
+        if (C.LIGHT) {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
         buildUi()
         showCached()
         applyIntent(intent)
@@ -139,7 +144,7 @@ class MainActivity : Activity() {
         })
         bar.addView(iconBtn(R.drawable.ic_chevron_left) { moveMonth(-1) })
         bar.addView(iconBtn(R.drawable.ic_chevron_right) { moveMonth(1) })
-        bar.addView(iconBtn(R.drawable.ic_more) { showSettings(this) { load() } })
+        bar.addView(iconBtn(R.drawable.ic_more) { openMenu() })
         col.addView(bar)
 
         banner = TextView(this).apply {
@@ -207,6 +212,16 @@ class MainActivity : Activity() {
         }
         root.addView(fab, flp)
         setContentView(root)
+    }
+
+    fun openMenu() {
+        val items = arrayOf("테마 선택", "노션 연동 설정")
+        val d = android.app.AlertDialog.Builder(this, if (C.LIGHT) android.R.style.Theme_Material_Light_Dialog_Alert else android.R.style.Theme_Material_Dialog_Alert)
+            .setItems(items) { _, which ->
+                if (which == 0) showThemePicker(this) else showSettings(this) { load() }
+            }.create()
+        d.show()
+        d.window?.setBackgroundDrawable(rounded(this, C.CARD, 24))
     }
 
     fun showUpdateBanner(text: String) {
