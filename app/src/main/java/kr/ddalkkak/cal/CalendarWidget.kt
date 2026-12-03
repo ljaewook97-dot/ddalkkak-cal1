@@ -192,7 +192,7 @@ object WidgetUpdater {
         val wk = Store.widgetKind(ctx, widgetId)
         val wt = Store.widgetType(ctx, widgetId)
         // 제목 옆 "전체 · 업무 · 개인" 탭. 폭이 좁으면 한 글자(전·업·개)로 줄이고, 아주 좁으면 감추고 제목 뒤에 필터를 적는다
-        val tabMode = if (cover) 0 else if (wDp >= 320) 2 else if (wDp >= 250) 1 else 0
+        val tabMode = if (wDp >= 320) 2 else if (wDp >= 250) 1 else 0
         val tabsOn = tabMode > 0
         val suffix = if (tabsOn && wk.isEmpty()) "" else if (wk.isNotEmpty()) " · $wk" else if (wt.isNotEmpty()) " · " + Notion.typeName(wt) else ""
         val tabs = listOf(Triple(R.id.w_f_all, "", 0), Triple(R.id.w_f_work, "work", 1), Triple(R.id.w_f_personal, "personal", 2))
@@ -201,7 +201,7 @@ object WidgetUpdater {
         for ((vid, type, i) in tabs) {
             rv.setViewVisibility(vid, if (tabsOn) View.VISIBLE else View.GONE)
             rv.setTextViewText(vid, labels[i])
-            val padPx = ((if (tabMode == 2) 6 else 5) * dn).toInt()
+            val padPx = ((if (cover) 9 else if (tabMode == 2) 6 else 5) * dn).toInt()
             rv.setViewPadding(vid, padPx, 0, padPx, 0)
             val on = wk.isEmpty() && wt == type
             rv.setTextColor(vid, if (on) C.TEXT else C.SUB)
