@@ -47,6 +47,7 @@ object C {
     var TODAY = Color.parseColor("#5eb0ff")
     var ON_TODAY = Color.parseColor("#0b1120")   // 오늘 동그라미 안의 숫자색
     var LIGHT = false
+    var CHIP_MINIMAL = false                       // true: 배경 없이 좌측 띠 + 글자만
     var CHIP_SOLID = false                         // true: 꽉 찬 색 칩, false: 은은한 배경 + 좌측 띠
     var CHIP_TEXT = Color.parseColor("#e8edf5")
     val kindOver = HashMap<String, Int>()          // 사용자가 직접 고른 그룹 색
@@ -140,9 +141,39 @@ object Themes {
         C.palette = IntArray(t.palette.size) { c(t.palette[it]) }
     }
 
+    /** 라벨 색 묶음: 테마 기본 외에 고를 수 있는 팔레트 */
+    val PALETTES: List<Triple<String, String, List<String>>> = listOf(
+        Triple("theme", "테마 기본", emptyList()),
+        Triple("notion", "노션 스타일", ALL[0].palette),
+        Triple("google", "구글 스타일", ALL[1].palette),
+        Triple("ios", "애플 스타일", ALL[2].palette),
+        Triple("vivid", "선명한 색", ALL[3].palette),
+        Triple("pastel", "파스텔", listOf("#a8d8b9", "#ffd6a5", "#ffadc8", "#ff9f9f", "#9bd1ff", "#cdb4f6", "#9ee6d8", "#fff0a3", "#ffc09f", "#c9e69b", "#a5c8ff", "#f1b6f5"))
+    )
+    val CHIP_STYLES = listOf("theme" to "테마 기본", "soft" to "은은한 배경 + 띠 (노션)", "solid" to "꽉 찬 색 (구글)", "minimal" to "띠 + 글자만 (깔끔)")
+    val ACCENTS = listOf("theme" to "테마 기본", "#4da3ff" to "파랑", "#14b8a6" to "청록", "#34c58a" to "초록", "#f08a24" to "주황", "#ec5a8c" to "분홍", "#9a6bff" to "보라", "#e5484d" to "빨강")
+
+    fun luminance(color: Int): Float = (0.299f * Color.red(color) + 0.587f * Color.green(color) + 0.114f * Color.blue(color)) / 255f
+
     fun apply(ctx: Context) {
         val k = Store.theme(ctx)
         apply(if (k == "auto") byKey(if (night(ctx)) "notion" else "google") else byKey(k))
+        // 사용자가 고른 라벨 스타일 · 라벨 색 · 포인트 색
+        when (Store.chipStyle(ctx)) {
+            "soft" -> { C.CHIP_SOLID = false; C.CHIP_MINIMAL = false }
+            "solid" -> { C.CHIP_SOLID = true; C.CHIP_MINIMAL = false }
+            "minimal" -> { C.CHIP_SOLID = false; C.CHIP_MINIMAL = true }
+            else -> C.CHIP_MINIMAL = false
+        }
+        PALETTES.firstOrNull { it.first == Store.labelPalette(ctx) }?.second?.takeIf { it.isNotEmpty() }?.let { pal ->
+            C.palette = IntArray(pal.size) { Color.parseColor(pal[it]) }
+        }
+        val ac = Store.accentPick(ctx)
+        if (ac.startsWith("#")) {
+            val col = Color.parseColor(ac)
+            C.ACCENT = col; C.TODAY = col
+            C.ON_TODAY = if (luminance(col) > 0.6f) Color.parseColor("#10151f") else Color.WHITE
+        }
         Store.loadKindColors(ctx)
     }
 }
@@ -286,6 +317,14 @@ object Store {
         p(c).edit().putString("wym", ym.toString()).apply()
     }
 
+    fun widgetText(c: Context, id: Int): String = p(c).getString("wtx_$id", "auto") ?: "auto"
+    fun setWidgetText(c: Context, id: Int, v: String) { p(c).edit().putString("wtx_$id", v).apply() }
+    fun chipStyle(c: Context): String = p(c).getString("chipstyle", "theme") ?: "theme"
+    fun setChipStyle(c: Context, v: String) { p(c).edit().putString("chipstyle", v).apply() }
+    fun labelPalette(c: Context): String = p(c).getString("labelpal", "theme") ?: "theme"
+    fun setLabelPalette(c: Context, v: String) { p(c).edit().putString("labelpal", v).apply() }
+    fun accentPick(c: Context): String = p(c).getString("accentpick", "theme") ?: "theme"
+    fun setAccentPick(c: Context, v: String) { p(c).edit().putString("accentpick", v).apply() }
     fun widgetOpacity(c: Context, id: Int): Int = p(c).getInt("wo_$id", 85)
     fun setWidgetOpacity(c: Context, id: Int, v: Int) {
         p(c).edit().putInt("wo_$id", v.coerceIn(0, 100)).apply()

@@ -747,7 +747,7 @@ fun showColorPicker(act: Activity, kind: String, onDone: () -> Unit) {
 /** 노션 토큰 · DB 설정 창 */
 /** 테마 선택 창: 고르면 바로 적용 */
 /** 아래에서 올라오는 시트형 선택 목록. checked 는 현재 선택(표시), themes 가 있으면 색 견본을 함께 보여준다 */
-fun showSheetMenu(act: Activity, title: String, items: List<String>, checked: Int = -1, themes: List<ThemeDef?>? = null, onPick: (Int) -> Unit) {
+fun showSheetMenu(act: Activity, title: String, items: List<String>, checked: Int = -1, themes: List<ThemeDef?>? = null, dots: List<List<Int>>? = null, onPick: (Int) -> Unit) {
     val root = LinearLayout(act).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(act.dp(16), act.dp(4), act.dp(16), act.dp(12))
@@ -778,6 +778,17 @@ fun showSheetMenu(act: Activity, title: String, items: List<String>, checked: In
                 }
             }
             row.addView(sw, LinearLayout.LayoutParams(act.dp(64), act.dp(40)).apply { rightMargin = act.dp(14) })
+        }
+        val dl = dots?.getOrNull(i)
+        if (dl != null && dl.isNotEmpty()) {
+            val dv = object : View(act) {
+                override fun onDraw(c: Canvas) {
+                    val p = Paint(Paint.ANTI_ALIAS_FLAG)
+                    val r = height * 0.28f
+                    for ((k, col) in dl.withIndex()) { p.color = col; c.drawCircle(r + k * (r * 2.3f), height / 2f, r, p) }
+                }
+            }
+            row.addView(dv, LinearLayout.LayoutParams(act.dp(92), act.dp(26)).apply { rightMargin = act.dp(12) })
         }
         row.addView(TextView(act).apply {
             text = label; textSize = 15f; setTextColor(C.TEXT)

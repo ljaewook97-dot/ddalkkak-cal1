@@ -2,6 +2,7 @@ package kr.ddalkkak.cal
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -334,13 +335,39 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
+    private fun styleChanged() {
+        Themes.apply(this)
+        WidgetUpdater.render(applicationContext)
+        recreate()
+    }
+
     fun openMenu() {
-        val items = listOf("🎨  테마", "🔗  노션 연동 설정", if (Store.lunarOn(this)) "🌙  음력 표시 끄기" else "🌙  음력 표시 켜기", "🔠  글자 크기")
+        val items = listOf("🎨  테마", "🏷  라벨 스타일", "🌈  라벨 색", "🎯  포인트 색", "🔗  노션 연동 설정", if (Store.lunarOn(this)) "🌙  음력 표시 끄기" else "🌙  음력 표시 켜기", "🔠  글자 크기")
         showSheetMenu(this, "설정", items) { which ->
             when (which) {
                 0 -> showThemePicker(this)
-                1 -> showSettings(this) { load() }
-                2 -> { Store.setLunarOn(this, !Store.lunarOn(this)); render(); WidgetUpdater.render(applicationContext) }
+                1 -> {
+                    val st = Themes.CHIP_STYLES
+                    showSheetMenu(this, "라벨 스타일", st.map { it.second }, st.indexOfFirst { it.first == Store.chipStyle(this) }.coerceAtLeast(0)) { i ->
+                        Store.setChipStyle(this, st[i].first); styleChanged()
+                    }
+                }
+                2 -> {
+                    val pl = Themes.PALETTES
+                    showSheetMenu(this, "라벨 색", pl.map { it.second }, pl.indexOfFirst { it.first == Store.labelPalette(this) }.coerceAtLeast(0),
+                        dots = pl.map { p -> if (p.third.isEmpty()) C.palette.take(5) else p.third.take(5).map { Color.parseColor(it) } }) { i ->
+                        Store.setLabelPalette(this, pl[i].first); styleChanged()
+                    }
+                }
+                3 -> {
+                    val ac = Themes.ACCENTS
+                    showSheetMenu(this, "포인트 색", ac.map { it.second }, ac.indexOfFirst { it.first == Store.accentPick(this) }.coerceAtLeast(0),
+                        dots = ac.map { a -> if (a.first.startsWith("#")) listOf(Color.parseColor(a.first)) else listOf(C.ACCENT) }) { i ->
+                        Store.setAccentPick(this, ac[i].first); styleChanged()
+                    }
+                }
+                4 -> showSettings(this) { load() }
+                5 -> { Store.setLunarOn(this, !Store.lunarOn(this)); render(); WidgetUpdater.render(applicationContext) }
                 else -> {
                     val names = listOf("작게", "보통", "크게", "아주 크게")
                     val vals = floatArrayOf(0.9f, 1f, 1.15f, 1.3f)

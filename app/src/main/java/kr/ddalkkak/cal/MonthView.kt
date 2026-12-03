@@ -235,11 +235,11 @@ class MonthView(ctx: Context) : View(ctx) {
                         pFill.color = withAlpha(kc, if (ev.done) 70 else 255)
                         if (!inMonth) pFill.alpha = (pFill.alpha * 0.5f).toInt()
                         c.drawRoundRect(rect, 5f * d, 5f * d, pFill)
-                        pChip.color = if (ev.done) withAlpha(C.SUB, dim) else withAlpha(C.CHIP_TEXT, dim)
+                        pChip.color = if (ev.done) withAlpha(C.SUB, dim) else withAlpha(if (Themes.luminance(kc) > 0.62f) Color.parseColor("#10151f") else Color.WHITE, dim)
                     } else {
                         pFill.color = withAlpha(kc, if (ev.done) 26 else 66)
                         if (!inMonth) pFill.alpha = (pFill.alpha * 0.55f).toInt()
-                        c.drawRoundRect(rect, 4f * d, 4f * d, pFill)
+                        if (!C.CHIP_MINIMAL) c.drawRoundRect(rect, 4f * d, 4f * d, pFill)
                         rect.set(x + 3f * d, ty + 2f * d, x + 5.5f * d, ty + chipH - 2f * d)
                         pFill.color = withAlpha(kc, if (ev.done) 90 else dim)
                         c.drawRoundRect(rect, 1.2f * d, 1.2f * d, pFill)

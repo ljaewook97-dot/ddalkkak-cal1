@@ -161,8 +161,10 @@ object WidgetUpdater {
             val o = mgr.getAppWidgetOptions(id)
             val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).let { if (it <= 0) 340 else it }
             val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).let { if (it <= 0) 480 else it }
+            applyWidgetColors(ctx, id)
             mgr.updateAppWidget(id, buildViews(ctx, ym, filterEvents(ctx, evs, Store.widgetType(ctx, id), Store.widgetKind(ctx, id)), err, w, h, id, Store.widgetOpacity(ctx, id)))
         }
+        Themes.apply(ctx)
     }
 
     /** 위젯 화면(RemoteViews)을 만든다. 미리보기 테스트에서도 이 함수를 그대로 쓴다. */
@@ -294,16 +296,36 @@ private fun dayPending(ctx: Context, d: LocalDate, code: Int): PendingIntent =
             .putExtra("date", d.toString()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
+/** 위젯별 글자색: 배경이 투명하면 배경화면 위에서 읽혀야 하므로 밝은/어두운 글자를 따로 고른다 */
+fun applyWidgetColors(ctx: Context, id: Int) {
+    Themes.apply(ctx)
+    val op = Store.widgetOpacity(ctx, id)
+    val mode = Store.widgetText(ctx, id)
+    if (mode == "auto" && op >= 55) return
+    val light = when (mode) { "light" -> true; "dark" -> false; else -> true }
+    if (light) {
+        C.TEXT = Color.parseColor("#f4f6fa"); C.SUB = Color.parseColor("#c9d0dc"); C.BG = Color.parseColor("#14161b")
+        C.SEL = Color.parseColor("#2a2e38"); C.LINE = Color.parseColor("#66ffffff"); C.CARD = Color.parseColor("#1e2128")
+        C.RED = Color.parseColor("#ff7b7b"); C.BLUE = Color.parseColor("#7fb2ff")
+    } else {
+        C.TEXT = Color.parseColor("#1b2230"); C.SUB = Color.parseColor("#465064"); C.BG = Color.parseColor("#ffffff")
+        C.SEL = Color.parseColor("#e6e9ef"); C.LINE = Color.parseColor("#55000000"); C.CARD = Color.parseColor("#f1f3f6")
+        C.RED = Color.parseColor("#d93025"); C.BLUE = Color.parseColor("#1a5fd0")
+    }
+}
+
 fun WidgetUpdater.renderAgenda(ctx: Context) {
     val mgr = AppWidgetManager.getInstance(ctx)
     val ids = mgr.getAppWidgetIds(ComponentName(ctx, AgendaWidget::class.java))
     if (ids.isEmpty()) return
     Themes.apply(ctx)
     for (id in ids) {
+        applyWidgetColors(ctx, id)
         val rv = buildAgenda(ctx, id, Store.widgetType(ctx, id), Store.widgetKind(ctx, id), Store.widgetOpacity(ctx, id), Store.widgetErr(ctx))
         mgr.updateAppWidget(id, rv)
         mgr.notifyAppWidgetViewDataChanged(id, R.id.ag_list)
     }
+    Themes.apply(ctx)
 }
 
 fun agendaRow(ctx: Context, items: List<Pair<LocalDate, Ev>>, i: Int): RemoteViews {
@@ -340,7 +362,7 @@ class AgendaService : android.widget.RemoteViewsService() {
             override fun onDestroy() {}
             override fun getCount() = items.size
             override fun getViewAt(position: Int): RemoteViews =
-                if (position in items.indices) agendaRow(ctx, items, position) else RemoteViews(ctx.packageName, R.layout.widget_agenda_row)
+                if (position in items.indices) { applyWidgetColors(ctx, wid); try { agendaRow(ctx, items, position) } finally { Themes.apply(ctx) } } else RemoteViews(ctx.packageName, R.layout.widget_agenda_row)
             override fun getLoadingView(): RemoteViews? = null
             override fun getViewTypeCount() = 1
             override fun getItemId(position: Int) = position.toLong()
@@ -374,9 +396,11 @@ fun WidgetUpdater.renderDday(ctx: Context) {
     Themes.apply(ctx)
     for (id in ids) {
         val h = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).let { if (it <= 0) 120 else it }
+        applyWidgetColors(ctx, id)
         mgr.updateAppWidget(id, buildDday(ctx, id, Store.widgetType(ctx, id), Store.widgetKind(ctx, id), Store.widgetOpacity(ctx, id), Store.widgetErr(ctx)))
         mgr.notifyAppWidgetViewDataChanged(id, R.id.dd_list)
     }
+    Themes.apply(ctx)
 }
 
 fun ddayItems(ctx: Context, id: Int): List<Ev> {
@@ -411,12 +435,12 @@ class DdayService : android.widget.RemoteViewsService() {
         val wid = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
         return object : RemoteViewsFactory {
             var items: List<Ev> = emptyList()
-            override fun onCreate() { Themes.apply(ctx); items = ddayItems(ctx, wid) }
-            override fun onDataSetChanged() { Themes.apply(ctx); items = ddayItems(ctx, wid) }
+            override fun onCreate() { items = ddayItems(ctx, wid) }
+            override fun onDataSetChanged() { items = ddayItems(ctx, wid) }
             override fun onDestroy() {}
             override fun getCount() = items.size
             override fun getViewAt(position: Int): RemoteViews =
-                if (position in items.indices) ddayRow(ctx, items[position], LocalDate.now()) else RemoteViews(ctx.packageName, R.layout.widget_dday_row)
+                if (position in items.indices) { applyWidgetColors(ctx, wid); try { ddayRow(ctx, items[position], LocalDate.now()) } finally { Themes.apply(ctx) } } else RemoteViews(ctx.packageName, R.layout.widget_dday_row)
             override fun getLoadingView(): RemoteViews? = null
             override fun getViewTypeCount() = 1
             override fun getItemId(position: Int) = position.toLong()

@@ -105,6 +105,35 @@ class WidgetConfigActivity : Activity() {
             }
         }
         rebuild()
+        // ── 글자색: 배경이 투명할 때 배경화면에 맞게 ──
+        root.addView(TextView(this).apply {
+            text = "글자색"; textSize = 18f; paint.isFakeBoldText = true
+            setPadding(0, dp(16), 0, dp(4))
+        })
+        root.addView(TextView(this).apply {
+            text = "투명한 위젯이 안 보이면 바꿔 보세요 (밝은 배경화면은 ‘어둡게’)"
+            textSize = 12f; setTextColor(C.SUB); setPadding(0, 0, 0, dp(8))
+        })
+        val txRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun txChips() {
+            txRow.removeAllViews()
+            val cur2 = Store.widgetText(this, id)
+            for ((v, l) in listOf("auto" to "자동", "light" to "밝은 글자", "dark" to "어두운 글자")) {
+                txRow.addView(TextView(this).apply {
+                    text = l; textSize = 13f; gravity = Gravity.CENTER
+                    setPadding(dp(14), dp(6), dp(14), dp(6))
+                    setTextColor(if (cur2 == v) C.BG else C.TEXT)
+                    background = rounded(this@WidgetConfigActivity, if (cur2 == v) C.ACCENT else C.SEL, 16)
+                    setOnClickListener {
+                        Store.setWidgetText(applicationContext, id, v)
+                        WidgetUpdater.render(applicationContext)
+                        txChips()
+                    }
+                }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(6) })
+            }
+        }
+        txChips()
+        root.addView(txRow)
         // ── 달력 칸의 음력 표시 (작은 위젯에서는 끄는 편이 깔끔하다) ──
         root.addView(TextView(this).apply {
             text = "음력 표시"; textSize = 18f; paint.isFakeBoldText = true
