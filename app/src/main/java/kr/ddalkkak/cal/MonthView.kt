@@ -116,6 +116,12 @@ class MonthView(ctx: Context) : View(ctx) {
         }
 
 
+        if (glow) {
+            // 위젯: 칸 사이는 가는 가로줄만
+            pLine.strokeWidth = 1f
+            for (r in 0..rows) { val y = hh + ch * r; c.drawLine(0f, y, w, y, pLine) }
+        }
+
         val start = gridStart(ym)
         val today = LocalDate.now()
         val lineH = 16f * d
@@ -130,13 +136,16 @@ class MonthView(ctx: Context) : View(ctx) {
                 // 칸 바탕: 이번 달 날짜는 은은한 타일(주말은 살짝 붉은/푸른 기)
                 rect.set(x + 1.5f * d, y + 2f * d, x + cw - 1.5f * d, y + ch - 1.5f * d)
                 pFill.style = Paint.Style.FILL
-                pFill.color = if (!inMonth) withAlpha(C.SEL, 12)
-                    else if (col == 0) withAlpha(C.RED, 16) else if (col == 6) withAlpha(C.BLUE, 16) else withAlpha(C.SEL, 40)
-                c.drawRoundRect(rect, 10f * d, 10f * d, pFill)
+                // 위젯(glow)은 배경화면이 비쳐 보이므로 타일을 깔지 않는다
+                if (!glow) {
+                    pFill.color = if (!inMonth) withAlpha(C.SEL, 12)
+                        else if (col == 0) withAlpha(C.RED, 16) else if (col == 6) withAlpha(C.BLUE, 16) else withAlpha(C.SEL, 40)
+                    c.drawRoundRect(rect, 10f * d, 10f * d, pFill)
+                }
 
                 if (date == today) {
                     // 오늘 칸: 포인트색 바탕 + 테두리
-                    pFill.color = withAlpha(C.TODAY, 40)
+                    pFill.color = withAlpha(C.TODAY, if (glow) 22 else 40)
                     c.drawRoundRect(rect, 10f * d, 10f * d, pFill)
                     pStroke.strokeWidth = 1.4f * d
                     pStroke.color = withAlpha(C.TODAY, 210)
