@@ -284,14 +284,22 @@ object Store {
         ed.apply()
     }
 
-    fun token(c: Context): String = p(c).getString("token", "") ?: ""
+    /** 토큰은 안드로이드 키스토어 키로 암호화해 저장한다. 예전에 평문으로 저장된 값은 읽을 때 암호화로 바꾼다 */
+    fun token(c: Context): String {
+        val raw = p(c).getString("token", "") ?: ""
+        if (raw.isEmpty()) return ""
+        if (raw.startsWith(TokenVault.PREFIX)) return TokenVault.dec(raw)
+        val e = TokenVault.enc(raw)
+        if (e.startsWith(TokenVault.PREFIX)) p(c).edit().putString("token", e).apply()
+        return raw
+    }
     fun rawDb(c: Context): String = p(c).getString("db", "") ?: ""
     fun db(c: Context): String = rawDb(c)
 
     fun save(c: Context, token: String, dbText: String) {
         val m = Regex("[0-9a-fA-F]{32}").find(dbText.replace("-", ""))
         val db = m?.value?.lowercase() ?: ""
-        p(c).edit().putString("token", token.trim()).putString("db", db).remove("typeok").remove("ddayok").apply()
+        p(c).edit().putString("token", TokenVault.enc(token.trim())).putString("db", db).remove("typeok").remove("ddayok").apply()
     }
 
     fun saveCache(c: Context, ym: YearMonth, list: List<Ev>) {
@@ -398,4 +406,43 @@ fun filterEvents(ctx: Context, list0: List<Ev>, type: String, kind: String): Lis
 fun ddayLabel(d: LocalDate, today: LocalDate = LocalDate.now()): String {
     val n = java.time.temporal.ChronoUnit.DAYS.between(today, d)
     return when { n == 0L -> "D-DAY"; n > 0 -> "D-$n"; else -> "D+${-n}" }
+}
+
+
+/** 노션 토큰을 폰의 키스토어(AES-GCM)로 암호화·복호화한다. 키는 기기 밖으로 나가지 않는다 */
+object TokenVault {
+    const val PREFIX = "enc:"
+    private const val ALIAS = "ddalkkak_token_key"
+
+    private fun key(): javax.crypto.SecretKey {
+        val ks = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(ALIAS, null) as? javax.crypto.SecretKey)?.let { return it }
+        val g = javax.crypto.KeyGenerator.getInstance(android.security.keystore.KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        g.init(
+            android.security.keystore.KeyGenParameterSpec.Builder(
+                ALIAS,
+                android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT
+            ).setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE).build()
+        )
+        return g.generateKey()
+    }
+
+    /** 암호화에 실패하면 평문을 그대로 돌려준다(앱이 못 쓰게 되는 것보다 낫다) */
+    fun enc(plain: String): String = try {
+        if (plain.isEmpty()) plain else {
+            val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(javax.crypto.Cipher.ENCRYPT_MODE, key())
+            PREFIX + android.util.Base64.encodeToString(c.iv + c.doFinal(plain.toByteArray(Charsets.UTF_8)), android.util.Base64.NO_WRAP)
+        }
+    } catch (e: Exception) { plain }
+
+    fun dec(s: String): String = try {
+        if (!s.startsWith(PREFIX)) s else {
+            val b = android.util.Base64.decode(s.removePrefix(PREFIX), android.util.Base64.NO_WRAP)
+            val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(javax.crypto.Cipher.DECRYPT_MODE, key(), javax.crypto.spec.GCMParameterSpec(128, b.copyOfRange(0, 12)))
+            String(c.doFinal(b.copyOfRange(12, b.size)), Charsets.UTF_8)
+        }
+    } catch (e: Exception) { "" }
 }

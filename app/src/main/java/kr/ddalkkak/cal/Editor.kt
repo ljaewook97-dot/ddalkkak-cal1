@@ -538,14 +538,16 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
         setPadding(act.dp(4), act.dp(14), 0, act.dp(6))
     })
     val itemsCard = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; background = rounded(act, C.SEL, 16) }
+    val itemRows = ArrayList<View>()
     val etItems = (0 until 5).map { i ->
+        val wrap = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
         val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(act.dp(14), 0, act.dp(8), 0) }
         row.addView(TextView(act).apply {
             text = "${i + 1}."; textSize = 13f; setTextColor(C.ACCENT); paint.isFakeBoldText = true
             setPadding(0, act.dp(12), 0, 0)
         }, LinearLayout.LayoutParams(act.dp(24), WRAP))
         val et = EditText(act).apply {
-            hint = "비어 있음"
+            hint = "내용"
             textSize = 14.5f
             setTextColor(C.TEXT); setHintTextColor(C.SUB)
             background = null
@@ -555,10 +557,25 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
             setText(ev?.items?.getOrNull(i) ?: "")
         }
         row.addView(et, LinearLayout.LayoutParams(0, WRAP, 1f))
-        if (i > 0) itemsCard.addView(View(act).apply { setBackgroundColor(C.LINE) }, LinearLayout.LayoutParams(MATCH, 1).apply { leftMargin = act.dp(14); rightMargin = act.dp(12) })
-        itemsCard.addView(row)
+        if (i > 0) wrap.addView(View(act).apply { setBackgroundColor(C.LINE) }, LinearLayout.LayoutParams(MATCH, 1).apply { leftMargin = act.dp(14); rightMargin = act.dp(12) })
+        wrap.addView(row)
+        itemsCard.addView(wrap)
+        itemRows.add(wrap)
         et
     }
+    // 처음엔 내용이 있는 칸까지만(없으면 1칸) 보이고, "항목 추가" 로 한 칸씩 늘린다
+    var itemShown = maxOf(1, (ev?.items?.indexOfLast { it.isNotBlank() } ?: -1) + 1)
+    val addItem = TextView(act).apply {
+        text = "＋ 항목 추가"; textSize = 13.5f; setTextColor(C.ACCENT); paint.isFakeBoldText = true
+        setPadding(act.dp(16), act.dp(10), act.dp(16), act.dp(12))
+    }
+    fun itemsRefresh() {
+        for ((i, r) in itemRows.withIndex()) r.visibility = if (i < itemShown) View.VISIBLE else View.GONE
+        addItem.visibility = if (itemShown >= 5) View.GONE else View.VISIBLE
+    }
+    addItem.setOnClickListener { if (itemShown < 5) { itemShown++; itemsRefresh(); etItems[itemShown - 1].requestFocus() } }
+    itemsCard.addView(addItem)
+    itemsRefresh()
     root.addView(itemsCard, LinearLayout.LayoutParams(MATCH, WRAP))
 
     // ── 반복 (새 일정만) · D-day ──
@@ -957,7 +974,7 @@ fun moveOrCopy(act: Activity, ev: Ev, delta: Long, copy: Boolean, onDone: () -> 
 
 /** 일정을 꾹 눌렀을 때: 복사 · 날짜 이동 · 삭제 */
 fun showEventMenu(act: Activity, ev: Ev, date: LocalDate, siblings: List<Ev>, onChanged: () -> Unit) {
-    val items = arrayOf("복제 (같은 날에 하나 더)", "복사 (다른 날짜로)", "날짜 이동", "위로 올리기", "아래로 내리기", if (ev.dday) "D-day 해제" else "D-day 로 표시", "삭제")
+    val items = arrayOf("복제 (같은 날에 하나 더)", "복사 (다른 날짜로)", "날짜 이동", "위로 올리기", "아래로 내리기", if (ev.dday) "D-day 해제" else "D-day 로 표시", "같은 제목 일정 한꺼번에 관리", "삭제")
     val dlg = dialogBuilder(act)
         .setCustomTitle(titleView(act, stripPrefix(ev.title)))
         .setItems(items) { _, which ->
@@ -1000,6 +1017,7 @@ fun showEventMenu(act: Activity, ev: Ev, date: LocalDate, siblings: List<Ev>, on
                         }
                     }.start()
                 }
+                6 -> showSeriesMenu(act, ev, onChanged)
                 else -> {
                     val c = dialogBuilder(act)
                         .setCustomTitle(titleView(act, "삭제할까요?"))
@@ -1054,4 +1072,95 @@ class FlowLayout(c: Context) : ViewGroup(c) {
             x += w + hGap; rowH = maxOf(rowH, h)
         }
     }
+}
+
+
+/** 같은 제목의 일정(반복으로 만든 일정 등)을 한꺼번에 지우거나 고친다 */
+fun showSeriesMenu(act: Activity, ev: Ev, onChanged: () -> Unit) {
+    val app = act.applicationContext
+    val wait = dialogBuilder(act).setCustomTitle(titleView(act, "같은 제목 일정 찾는 중…")).setCancelable(true).create()
+    wait.show(); styleDialog(act, wait)
+    Thread {
+        val all = try { Notion.queryByTitle(Store.token(app), Store.db(app), ev.title) } catch (x: Exception) {
+            act.runOnUiThread { wait.dismiss(); Toast.makeText(act, x.message ?: "불러오기 실패", Toast.LENGTH_LONG).show() }; return@Thread
+        }
+        val later = all.filter { it.id == ev.id || it.start >= ev.start }
+        act.runOnUiThread {
+            wait.dismiss()
+            if (all.size <= 1) { Toast.makeText(act, "같은 제목의 다른 일정이 없어요", Toast.LENGTH_SHORT).show(); return@runOnUiThread }
+            val labels = arrayOf(
+                "이 일정 이후 ${later.size}건 삭제", "같은 제목 ${all.size}건 모두 삭제",
+                "이 일정 이후 ${later.size}건 제목 바꾸기", "이 일정 이후 ${later.size}건 그룹 바꾸기", "이 일정 이후 ${later.size}건 시간 바꾸기")
+            val d = dialogBuilder(act).setCustomTitle(titleView(act, "‘${stripPrefix(ev.title)}’ 같은 제목 ${all.size}건 (${all.first().startDay.monthValue}/${all.first().startDay.dayOfMonth} ~ ${all.last().startDay.monthValue}/${all.last().startDay.dayOfMonth})"))
+                .setItems(labels) { _, w ->
+                    fun confirm(msg: String, run: () -> Unit) {
+                        val c = dialogBuilder(act).setCustomTitle(titleView(act, "진행할까요?")).setMessage(msg)
+                            .setNegativeButton("취소", null).setPositiveButton("진행") { _, _ -> run() }.create()
+                        c.show(); styleDialog(act, c)
+                    }
+                    when (w) {
+                        0, 1 -> {
+                            val t = if (w == 0) later else all
+                            confirm("${t.size}건을 노션 휴지통으로 보냅니다. 노션에서 복구할 수 있어요.") { bulkRun(act, t, "삭제", onChanged) { x -> Notion.archive(Store.token(app), x.id) } }
+                        }
+                        2 -> {
+                            val et = EditText(act).apply { setText(ev.title); setSingleLine(true); setTextColor(C.TEXT); backgroundTintList = ColorStateList.valueOf(C.ACCENT) }
+                            val box = LinearLayout(act).apply { setPadding(act.dp(24), act.dp(8), act.dp(24), 0); addView(et) }
+                            val c = dialogBuilder(act).setCustomTitle(titleView(act, "새 제목 (${later.size}건)")).setView(box)
+                                .setNegativeButton("취소", null)
+                                .setPositiveButton("바꾸기") { _, _ ->
+                                    val nt = et.text.toString().trim()
+                                    if (nt.isNotEmpty()) bulkRun(act, later, "제목 변경", onChanged) { x -> Notion.update(Store.token(app), x.id, nt, x.start, x.end, x.kind, x.done) }
+                                }.create()
+                            c.show(); styleDialog(act, c)
+                        }
+                        3 -> {
+                            val ks = Store.kinds(act).toTypedArray()
+                            val c = dialogBuilder(act).setCustomTitle(titleView(act, "그룹 선택 (${later.size}건)"))
+                                .setItems(ks) { _, i ->
+                                    bulkRun(act, later, "그룹 변경", onChanged) { x -> Notion.update(Store.token(app), x.id, x.title, x.start, x.end, ks[i], x.done) }
+                                }.create()
+                            c.show(); styleDialog(act, c)
+                        }
+                        else -> {
+                            val t0 = if (ev.time.isEmpty()) LocalTime.of(9, 0) else LocalTime.parse(ev.time)
+                            val c = dialogBuilder(act).setCustomTitle(titleView(act, "시간 (${later.size}건)"))
+                                .setItems(arrayOf("시간 지정", "시간 없애기")) { _, i ->
+                                    fun apply(time: String) = bulkRun(act, later, "시간 변경", onChanged) { x ->
+                                        val day = x.startDay
+                                        val ns = if (time.isEmpty()) day.toString() else "${day}T$time:00${offsetOf(day, time)}"
+                                        Notion.update(Store.token(app), x.id, x.title, ns, if (time.isEmpty()) x.end else "", x.kind, x.done)
+                                    }
+                                    if (i == 1) apply("")
+                                    else TimePickerDialog(act, { _, h, m -> apply(String.format("%02d:%02d", h, m)) }, t0.hour, t0.minute, true).show()
+                                }.create()
+                            c.show(); styleDialog(act, c)
+                        }
+                    }
+                }.create()
+            d.show(); styleDialog(act, d)
+        }
+    }.start()
+}
+
+/** 일정 여러 건에 같은 작업을 차례로 한다(노션 속도 제한 때문에 천천히). 끝나면 결과를 알린다 */
+private fun bulkRun(act: Activity, list: List<Ev>, what: String, onChanged: () -> Unit, op: (Ev) -> Unit) {
+    val pd = dialogBuilder(act).setCustomTitle(titleView(act, "$what 중… 0/${list.size}")).setCancelable(false).create()
+    pd.show(); styleDialog(act, pd)
+    Thread {
+        var ok = 0; var fail = 0; var last = ""
+        for ((i, x) in list.withIndex()) {
+            try {
+                try { op(x) } catch (y: Exception) { Thread.sleep(900); op(x) }
+                ok++
+            } catch (y: Exception) { fail++; last = y.message ?: "" }
+            act.runOnUiThread { pd.setCustomTitle(titleView(act, "$what 중… ${i + 1}/${list.size}")) }
+            Thread.sleep(330)
+        }
+        act.runOnUiThread {
+            pd.dismiss()
+            Toast.makeText(act, if (fail == 0) "$what ${ok}건 완료" else "$what ${ok}건 완료, ${fail}건 실패 ($last)", Toast.LENGTH_LONG).show()
+            onChanged()
+        }
+    }.start()
 }

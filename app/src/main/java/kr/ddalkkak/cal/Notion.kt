@@ -226,6 +226,7 @@ object Notion {
     fun search(token: String, db: String, text: String, kinds: List<String>): List<Ev> {
         val or = JSONArray()
         or.put(JSONObject().put("property", P_TITLE).put("title", JSONObject().put("contains", text)))
+        for (p in ITEM_PROPS) or.put(JSONObject().put("property", p).put("rich_text", JSONObject().put("contains", text)))
         for (k in kinds) if (k.contains(text, true)) or.put(JSONObject().put("property", P_KIND).put("select", JSONObject().put("equals", k)))
         parseDay(text)?.let { d -> or.put(JSONObject().put("property", P_DATE).put("date", JSONObject().put("equals", d.toString()))) }
         val out = ArrayList<Ev>()
@@ -239,6 +240,23 @@ object Notion {
             for (i in 0 until arr.length()) parse(arr.getJSONObject(i))?.let { out.add(it) }
             cursor = if (res.optBoolean("has_more", false) && out.size < 200) res.optString("next_cursor", "") else null
             if (cursor != null && cursor.isEmpty()) cursor = null
+        } while (cursor != null)
+        return out
+    }
+
+    /** 제목이 똑같은 일정을 모두(날짜 오름차순) 가져온다 — 반복 일정 묶음 관리용 */
+    fun queryByTitle(token: String, db: String, title: String): List<Ev> {
+        val out = ArrayList<Ev>()
+        var cursor: String? = null
+        do {
+            val body = JSONObject().put("page_size", 100)
+                .put("filter", JSONObject().put("property", P_TITLE).put("title", JSONObject().put("equals", title)))
+                .put("sorts", JSONArray().put(JSONObject().put("property", P_DATE).put("direction", "ascending")))
+            if (cursor != null) body.put("start_cursor", cursor)
+            val res = call(token, "POST", "/databases/${dbPath(db)}/query", body)
+            val arr = res.optJSONArray("results") ?: JSONArray()
+            for (i in 0 until arr.length()) parse(arr.getJSONObject(i))?.let { out.add(it) }
+            cursor = if (res.optBoolean("has_more", false) && out.size < 300) res.optString("next_cursor", "").ifEmpty { null } else null
         } while (cursor != null)
         return out
     }

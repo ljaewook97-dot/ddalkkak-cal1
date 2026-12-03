@@ -146,6 +146,10 @@ class SearchActivity : Activity() {
             })
             val sub = listOfNotNull(ev.kind.takeIf { it.isNotEmpty() }, ev.time.takeIf { it.isNotEmpty() }).joinToString(" · ")
             if (sub.isNotEmpty()) mid.addView(TextView(this).apply { text = sub; textSize = 12f; setTextColor(if (ev.kind.isNotEmpty()) kindColor(ev.kind) else C.SUB) })
+            for ((i, it) in ev.items.withIndex()) if (it.isNotBlank()) mid.addView(TextView(this).apply {
+                text = "${i + 1}. ${it.trim()}"; textSize = 12f; setTextColor(C.SUB)
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            })
             row.addView(mid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             box.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
         }
