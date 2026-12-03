@@ -369,6 +369,7 @@ class PreviewTest {
             rvD.setRemoteAdapter(R.id.dd_list, coll.build())
             p2.addView(rvD.apply(ctx, p2), FrameLayout.LayoutParams(-1, -1))
             save(p2, 250, 190, "widget_dday")
+            save(p2, 250, 190, "widget_dday")
         }
         val act = inst.startActivitySync(
             android.content.Intent(ctx, MainActivity::class.java).putExtra("preview", true)
