@@ -101,7 +101,7 @@ class CoverWeekWidget : AppWidgetProvider() {
             if (!solid) { sb.append("▌"); sb.setSpan(ForegroundColorSpan(kindColor(e.kind)), 0, 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE) }
             val s1 = sb.length
             sb.append(" " + (if (e.time.isNotEmpty()) e.time + " " else "") + stripPrefix(e.title) +
-                (if (e.isMulti() && e.endDay.isAfter(day)) "  ~${e.endDay.monthValue}/${e.endDay.dayOfMonth}" else "") + " ")
+                (if (e.endDay.isAfter(e.startDay) && e.endDay.isAfter(day)) "  ~${e.endDay.monthValue}/${e.endDay.dayOfMonth}" else "") + " ")
             styleLabel(ctx, sb, s1, sb.length, e)
             if (e.done) {
                 sb.setSpan(android.text.style.StrikethroughSpan(), s1, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
