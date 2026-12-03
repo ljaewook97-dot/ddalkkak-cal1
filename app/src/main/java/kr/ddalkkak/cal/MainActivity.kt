@@ -1,0 +1,269 @@
+package kr.ddalkkak.cal
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+class MainActivity : Activity() {
+    private lateinit var monthView: MonthView
+    private lateinit var tvYear: TextView
+    private lateinit var tvMonth: TextView
+    private lateinit var tvStatus: TextView
+    private lateinit var tvDay: TextView
+    private lateinit var dayBox: LinearLayout
+    private lateinit var banner: TextView
+    private var pendingUpdate: Updater.Info? = null
+
+    private var ym: YearMonth = YearMonth.now()
+    private var sel: LocalDate = LocalDate.now()
+    private var events: List<Ev> = emptyList()
+    private var seq = 0
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val poll = object : Runnable {
+        override fun run() {
+            load()
+            handler.postDelayed(this, 45_000L)
+        }
+    }
+
+    private fun applyIntent(i: Intent?) {
+        val ds = i?.getStringExtra("date") ?: return
+        val d = try { LocalDate.parse(ds) } catch (e: Exception) { return }
+        sel = d
+        ym = YearMonth.from(d)
+        showCached()
+        i.removeExtra("date")
+        if (i.getBooleanExtra("add", false)) {
+            i.removeExtra("add")
+            handler.post { showEditor(this, null, sel) { load() } }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = C.BG
+        window.navigationBarColor = C.BG
+        buildUi()
+        showCached()
+        applyIntent(intent)
+        SyncJobService.schedule(this)
+        if (Store.token(this).isEmpty() || Store.db(this).isEmpty()) showSettings(this) { load() }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        applyIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Repo.refreshKinds(this)
+        handler.removeCallbacks(poll)
+        poll.run()
+        checkUpdate()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        handler.removeCallbacks(poll)
+    }
+
+    private fun iconBtn(res: Int, onClick: () -> Unit): ImageView =
+        ImageView(this).apply {
+            setImageResource(res)
+            setColorFilter(C.TEXT)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setOnClickListener { onClick() }
+        }
+
+    private fun pill(label: String, onClick: () -> Unit): TextView =
+        TextView(this).apply {
+            text = label
+            textSize = 13f
+            setTextColor(C.TEXT)
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(7), dp(14), dp(7))
+            background = rounded(this@MainActivity, C.CARD, 16)
+            setOnClickListener { onClick() }
+        }
+
+    private fun buildUi() {
+        val root = FrameLayout(this).apply { setBackgroundColor(C.BG) }
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(30), dp(10), dp(8))
+        }
+
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), 0, 0, dp(6))
+        }
+        val titleBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        tvYear = TextView(this).apply {
+            textSize = 13f
+            setTextColor(C.SUB)
+        }
+        tvMonth = TextView(this).apply {
+            textSize = 30f
+            setTextColor(C.TEXT)
+            paint.isFakeBoldText = true
+        }
+        titleBox.addView(tvYear)
+        titleBox.addView(tvMonth)
+        bar.addView(titleBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(pill("오늘") {
+            ym = YearMonth.now()
+            sel = LocalDate.now()
+            showCached()
+            load()
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            rightMargin = dp(4)
+        })
+        bar.addView(iconBtn(R.drawable.ic_chevron_left) { moveMonth(-1) })
+        bar.addView(iconBtn(R.drawable.ic_chevron_right) { moveMonth(1) })
+        bar.addView(iconBtn(R.drawable.ic_more) { showSettings(this) { load() } })
+        col.addView(bar)
+
+        banner = TextView(this).apply {
+            textSize = 13f
+            setTextColor(C.BG)
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(this@MainActivity, C.ACCENT, 14)
+        }
+        col.addView(banner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(8)
+        })
+
+        monthView = MonthView(this)
+        monthView.onSelect = { d ->
+            sel = d
+            if (YearMonth.from(d) != ym) {
+                ym = YearMonth.from(d)
+                showCached()
+                load()
+            } else {
+                render()
+            }
+        }
+        monthView.onSwipe = { dir -> moveMonth(dir) }
+        monthView.onMove = { ev, from, to ->
+            moveOrCopy(this, ev, java.time.temporal.ChronoUnit.DAYS.between(from, to), false) { load() }
+        }
+        col.addView(monthView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 3f))
+
+        tvStatus = TextView(this).apply {
+            textSize = 12f
+            setTextColor(C.SUB)
+            setPadding(dp(6), dp(4), dp(6), 0)
+        }
+        col.addView(tvStatus)
+
+        tvDay = TextView(this).apply {
+            textSize = 15f
+            setTextColor(C.TEXT)
+            paint.isFakeBoldText = true
+            setPadding(dp(8), dp(12), dp(6), dp(6))
+        }
+        col.addView(tvDay)
+
+        dayBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this).apply { addView(dayBox) }
+        col.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 2f))
+
+        root.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        val fab = ImageView(this).apply {
+            setImageResource(R.drawable.ic_add)
+            setColorFilter(C.BG)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = rounded(this@MainActivity, C.ACCENT, 28)
+            elevation = dp(8).toFloat()
+            setOnClickListener { showEditor(this@MainActivity, null, sel) { load() } }
+        }
+        val flp = FrameLayout.LayoutParams(dp(56), dp(56)).apply {
+            gravity = Gravity.BOTTOM or Gravity.END
+            rightMargin = dp(20)
+            bottomMargin = dp(24)
+        }
+        root.addView(fab, flp)
+        setContentView(root)
+    }
+
+    fun showUpdateBanner(text: String) {
+        banner.text = text
+        banner.visibility = View.VISIBLE
+    }
+
+    private fun checkUpdate() {
+        Updater.check(this) { info ->
+            pendingUpdate = info
+            showUpdateBanner("새 버전이 있어요 · 눌러서 업데이트")
+            banner.setOnClickListener {
+                Updater.install(this, info) { msg -> banner.text = msg }
+            }
+        }
+    }
+
+    private fun moveMonth(dir: Int) {
+        ym = ym.plusMonths(dir.toLong())
+        sel = if (ym == YearMonth.now()) LocalDate.now() else ym.atDay(1)
+        showCached()
+        load()
+    }
+
+    private fun showCached() {
+        events = Store.loadCache(this, ym)
+        render()
+    }
+
+    private fun render() {
+        tvYear.text = "${ym.year}"
+        tvMonth.text = "${ym.monthValue}월"
+        monthView.set(ym, sel, events)
+        tvDay.text = sel.format(DateTimeFormatter.ofPattern("M월 d일 EEEE", Locale.KOREAN))
+        buildDayRows(this, dayBox, sel, events) { load() }
+    }
+
+    private fun load() {
+        if (Store.token(this).isEmpty() || Store.db(this).isEmpty()) {
+            tvStatus.text = "설정(⋯)에서 노션 토큰과 일정 DB 주소를 입력하세요"
+            return
+        }
+        val my = ++seq
+        tvStatus.setTextColor(C.SUB)
+        tvStatus.text = "불러오는 중…"
+        val target = ym
+        Repo.loadAsync(this, target, { list ->
+            if (my == seq && !isFinishing) {
+                events = list
+                tvStatus.text = ""
+                render()
+                WidgetUpdater.render(applicationContext)
+            }
+        }, { msg ->
+            if (my == seq && !isFinishing) {
+                tvStatus.setTextColor(C.RED)
+                tvStatus.text = msg
+            }
+        })
+    }
+}

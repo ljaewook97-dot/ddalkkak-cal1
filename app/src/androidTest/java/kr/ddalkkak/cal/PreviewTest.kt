@@ -1,0 +1,125 @@
+package kr.ddalkkak.cal
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Test
+import java.io.File
+import java.time.YearMonth
+
+/** 폰 없이 화면을 확인하기 위한 미리보기: 위젯과 달력 화면을 PNG 로 저장한다. */
+class PreviewTest {
+    private val ctx: Context get() = InstrumentationRegistry.getInstrumentation().targetContext
+
+    private fun sample(ym: YearMonth): List<Ev> {
+        fun day(d: Int) = ym.atDay(d.coerceAtMost(ym.lengthOfMonth())).toString()
+        fun e(id: String, t: String, d: Int, k: String, done: Boolean = false, end: Int = 0) =
+            Ev(id, t, day(d), if (end > 0) day(end) else "", done, k)
+        return listOf(
+            e("1", "(A) 도면 수정", 1, "프로젝트 A", true),
+            e("2", "(B) 질의 회신", 2, "프로젝트 B", true),
+            e("3", "결재 요청", 4, "업무"),
+            e("4", "(C) 협의", 10, "프로젝트 C"),
+            e("5", "(B) 참여자 협의", 10, "프로젝트 B"),
+            e("6", "(C) 중간보고", 11, "프로젝트 C"),
+            e("7", "(B) 착수", 11, "프로젝트 B"),
+            e("8", "(B) 검토", 11, "프로젝트 B"),
+            e("9", "(B) 지침 확인", 11, "프로젝트 B"),
+            e("10", "(B) 교통 협의", 18, "프로젝트 B"),
+            e("11", "연차", 24, "업무"),
+            e("12", "검토사항", 28, "프로젝트 D"),
+            e("13", "(E) 제안서", 28, "프로젝트 E"),
+            e("14", "현장 답사 및 자료수집", 15, "프로젝트 F", false, 17)
+        )
+    }
+
+    private fun save(view: View, wDp: Int, hDp: Int, name: String, bright: Boolean = false) {
+        val d = ctx.resources.displayMetrics.density
+        val w = (wDp * d).toInt()
+        val h = (hDp * d).toInt()
+        view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, w, h)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        if (bright) {
+            val g = android.graphics.LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), Color.parseColor("#ffd27a"), Color.parseColor("#6ec6ff"), android.graphics.Shader.TileMode.CLAMP)
+            c.drawPaint(android.graphics.Paint().apply { shader = g })
+        } else c.drawColor(Color.parseColor("#222a35"))
+        view.draw(c)
+        File(ctx.filesDir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun widget(wDp: Int, hDp: Int, name: String, opacity: Int = 85, bright: Boolean = false) {
+        val ym = YearMonth.now()
+        val rv = WidgetUpdater.buildViews(ctx, ym, sample(ym), false, wDp, hDp, 1, opacity)
+        val parent = FrameLayout(ctx)
+        val v = rv.apply(ctx, parent)
+        parent.addView(v, FrameLayout.LayoutParams(-1, -1))
+        save(parent, wDp, hDp, name, bright)
+    }
+
+    @Test
+    fun makePreviews() {
+        var err: Throwable? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            try {
+                renderAll()
+            } catch (t: Throwable) {
+                err = t
+            }
+        }
+        val e = err
+        if (e != null) throw e
+    }
+
+    private fun renderAll() {
+        widget(340, 560, "widget_tall")
+        widget(300, 300, "widget_small")
+        widget(340, 480, "widget_op40_bright", 40, true)
+        widget(340, 480, "widget_op0_bright", 0, true)
+
+        val ym = YearMonth.now()
+        val mv = MonthView(ctx)
+        mv.set(ym, ym.atDay(11), sample(ym))
+        val root = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(C.BG)
+        }
+        root.addView(mv, LinearLayout.LayoutParams(-1, 0, 1f))
+        save(root, 390, 520, "month")
+    }
+
+    private fun shot(name: String) {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        Thread.sleep(1200)
+        val bmp = inst.uiAutomation.takeScreenshot()
+        File(ctx.filesDir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** 실제 화면(편집 창 · 설정 창 · 메인)을 에뮬레이터 스크린샷으로 저장 */
+    @Test
+    fun makeScreens() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val ym = YearMonth.now()
+        val act = inst.startActivitySync(
+            android.content.Intent(ctx, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as android.app.Activity
+        inst.runOnMainSync { (act as MainActivity).showUpdateBanner("새 버전이 있어요 · 눌러서 업데이트") }
+        shot("screen_main")
+        val ev = sample(ym)[10]
+        inst.runOnMainSync { showEditor(act, ev, ev.startDay) {} }
+        shot("screen_edit")
+        inst.runOnMainSync { act.finish() }
+        val act2 = inst.startActivitySync(
+            android.content.Intent(ctx, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as android.app.Activity
+        inst.runOnMainSync { showSettings(act2) {} }
+        shot("screen_settings")
+    }
+}
+

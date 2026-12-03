@@ -1,0 +1,193 @@
+package kr.ddalkkak.cal
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.time.YearMonth
+import java.util.concurrent.TimeUnit
+
+class NotionError(msg: String) : Exception(msg)
+
+/** 노션 API 직접 호출 (todolist 2 DB 의 속성 이름 기준) */
+object Notion {
+    const val P_TITLE = "이름"
+    const val P_DATE = "마감일"
+    const val P_DONE = "완료"
+    const val P_KIND = "구분"
+
+    private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
+    private val client = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
+
+    private fun friendly(code: Int, body: String): String {
+        val msg = try {
+            JSONObject(body).optString("message", "")
+        } catch (e: Exception) {
+            ""
+        }
+        return when (code) {
+            401 -> "토큰이 올바르지 않습니다 (설정에서 다시 입력하세요)"
+            403 -> "이 통합에는 권한이 없습니다"
+            404 -> "DB를 찾을 수 없습니다. 노션 DB의 ··· > 연결 에서 통합을 추가했는지 확인하세요"
+            429 -> "요청이 많아 잠시 후 다시 시도하세요"
+            else -> if (msg.isNotEmpty()) "노션 오류($code): $msg" else "노션 오류($code)"
+        }
+    }
+
+    private fun call(token: String, method: String, path: String, body: JSONObject? = null): JSONObject {
+        val rb = if (method == "GET") null else (body ?: JSONObject()).toString().toRequestBody(JSON_TYPE)
+        val req = Request.Builder()
+            .url("https://api.notion.com/v1$path")
+            .method(method, rb)
+            .header("Authorization", "Bearer " + token.trim())
+            .header("Notion-Version", "2022-06-28")
+            .build()
+        val result: JSONObject
+        try {
+            result = client.newCall(req).execute().use { r ->
+                val s = r.body?.string() ?: ""
+                if (!r.isSuccessful) throw NotionError(friendly(r.code, s))
+                if (s.isEmpty()) JSONObject() else JSONObject(s)
+            }
+        } catch (e: IOException) {
+            throw NotionError("인터넷 연결을 확인하세요")
+        }
+        return result
+    }
+
+    private fun dbPath(db: String) = db.replace("-", "")
+
+    private fun parse(page: JSONObject): Ev? {
+        val props = page.optJSONObject("properties") ?: return null
+        val tArr = props.optJSONObject(P_TITLE)?.optJSONArray("title") ?: JSONArray()
+        val sb = StringBuilder()
+        for (i in 0 until tArr.length()) sb.append(tArr.getJSONObject(i).optString("plain_text", ""))
+        val date = props.optJSONObject(P_DATE)?.optJSONObject("date") ?: return null
+        val start = date.optString("start", "")
+        if (start.length < 10) return null
+        val end = if (date.isNull("end")) "" else date.optString("end", "")
+        val done = props.optJSONObject(P_DONE)?.optBoolean("checkbox", false) ?: false
+        val kind = props.optJSONObject(P_KIND)?.optJSONObject("select")?.optString("name", "") ?: ""
+        val title = sb.toString().ifEmpty { "(제목 없음)" }
+        return Ev(page.getString("id"), title, start, end, done, kind)
+    }
+
+    fun query(token: String, db: String, from: String, to: String): List<Ev> {
+        val out = ArrayList<Ev>()
+        var cursor: String? = null
+        do {
+            val filter = JSONObject().put(
+                "and", JSONArray()
+                    .put(JSONObject().put("property", P_DATE).put("date", JSONObject().put("on_or_after", from)))
+                    .put(JSONObject().put("property", P_DATE).put("date", JSONObject().put("on_or_before", to)))
+            )
+            val body = JSONObject()
+                .put("page_size", 100)
+                .put("filter", filter)
+                .put("sorts", JSONArray().put(JSONObject().put("property", P_DATE).put("direction", "ascending")))
+            if (cursor != null) body.put("start_cursor", cursor)
+            val res = call(token, "POST", "/databases/${dbPath(db)}/query", body)
+            val arr = res.optJSONArray("results") ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                val ev = parse(arr.getJSONObject(i))
+                if (ev != null) out.add(ev)
+            }
+            cursor = if (res.optBoolean("has_more", false)) res.optString("next_cursor", "") else null
+            if (cursor != null && cursor.isEmpty()) cursor = null
+        } while (cursor != null)
+        return out
+    }
+
+    private fun props(title: String, start: String, end: String, kind: String, done: Boolean?): JSONObject {
+        val p = JSONObject()
+        p.put(
+            P_TITLE,
+            JSONObject().put("title", JSONArray().put(JSONObject().put("text", JSONObject().put("content", title))))
+        )
+        val d = JSONObject().put("start", start)
+        d.put("end", if (end.isEmpty()) JSONObject.NULL else end)
+        p.put(P_DATE, JSONObject().put("date", d))
+        p.put(
+            P_KIND,
+            JSONObject().put("select", if (kind.isEmpty()) JSONObject.NULL else JSONObject().put("name", kind))
+        )
+        if (done != null) p.put(P_DONE, JSONObject().put("checkbox", done))
+        return p
+    }
+
+    fun create(token: String, db: String, title: String, start: String, end: String, kind: String) {
+        val body = JSONObject()
+            .put("parent", JSONObject().put("database_id", dbPath(db)))
+            .put("properties", props(title, start, end, kind, false))
+        call(token, "POST", "/pages", body)
+    }
+
+    fun update(token: String, id: String, title: String, start: String, end: String, kind: String, done: Boolean) {
+        call(token, "PATCH", "/pages/${dbPath(id)}", JSONObject().put("properties", props(title, start, end, kind, done)))
+    }
+
+    fun setDone(token: String, id: String, done: Boolean) {
+        val p = JSONObject().put(P_DONE, JSONObject().put("checkbox", done))
+        call(token, "PATCH", "/pages/${dbPath(id)}", JSONObject().put("properties", p))
+    }
+
+    /** 노션 휴지통으로 보낸다(노션에서 복구 가능) */
+    fun archive(token: String, id: String) {
+        call(token, "PATCH", "/pages/${dbPath(id)}", JSONObject().put("archived", true))
+    }
+
+    fun fetchKinds(token: String, db: String): List<String> {
+        val res = call(token, "GET", "/databases/${dbPath(db)}")
+        val opts = res.optJSONObject("properties")?.optJSONObject(P_KIND)?.optJSONObject("select")?.optJSONArray("options")
+            ?: return emptyList()
+        return (0 until opts.length()).map { opts.getJSONObject(it).optString("name", "") }.filter { it.isNotEmpty() }
+    }
+}
+
+/** 월 단위 불러오기 + 캐시 저장 + 위젯 갱신 */
+object Repo {
+    private val main = Handler(Looper.getMainLooper())
+
+    fun fetchSync(ctx: Context, ym: YearMonth): List<Ev> {
+        val tok = Store.token(ctx)
+        if (tok.isEmpty()) throw NotionError("설정(⚙)에서 노션 토큰을 입력하세요")
+        if (Store.db(ctx).isEmpty()) throw NotionError("설정(⋯)에서 노션 일정 DB 주소를 입력하세요")
+        val from = ym.atDay(1).minusDays(35).toString()
+        val to = ym.atEndOfMonth().plusDays(7).toString()
+        val list = Notion.query(tok, Store.db(ctx), from, to)
+        Store.saveCache(ctx, ym, list)
+        return list
+    }
+
+    fun loadAsync(ctx: Context, ym: YearMonth, onOk: (List<Ev>) -> Unit, onErr: (String) -> Unit) {
+        val app = ctx.applicationContext
+        Thread {
+            try {
+                val l = fetchSync(app, ym)
+                WidgetUpdater.render(app)
+                main.post { onOk(l) }
+            } catch (e: Exception) {
+                main.post { onErr(e.message ?: "오류") }
+            }
+        }.start()
+    }
+
+    fun refreshKinds(ctx: Context) {
+        val app = ctx.applicationContext
+        if (Store.token(app).isEmpty()) return
+        Thread {
+            try {
+                val k = Notion.fetchKinds(Store.token(app), Store.db(app))
+                if (k.isNotEmpty()) Store.saveKinds(app, k)
+            } catch (e: Exception) {
+                // 종류 목록은 기본값으로 대체
+            }
+        }.start()
+    }
+}

@@ -1,0 +1,297 @@
+package kr.ddalkkak.cal
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.content.ClipData
+import android.view.DragEvent
+import android.view.GestureDetector
+import android.view.MotionEvent
+import android.view.View
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlin.math.abs
+
+/** 월간 달력 격자: 얇은 구분선, 가운데 정렬 날짜, 오늘은 원형 강조, 일정은 좌측 색 막대 칩 */
+class MonthView(ctx: Context) : View(ctx) {
+    var onSelect: ((LocalDate) -> Unit)? = null
+    var onSwipe: ((Int) -> Unit)? = null
+    var onMove: ((Ev, LocalDate, LocalDate) -> Unit)? = null
+
+    private var hover: LocalDate? = null
+    private var dragEv: Ev? = null
+    private var dragFrom: LocalDate? = null
+
+    private var ym: YearMonth = YearMonth.now()
+    private var selected: LocalDate = LocalDate.now()
+    private var byDay: Map<LocalDate, List<Ev>> = emptyMap()
+
+    private val d = resources.displayMetrics.density
+    private val sd = resources.displayMetrics.scaledDensity
+    private val rect = RectF()
+
+    private val pFill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val pLine = Paint().apply { color = C.LINE; strokeWidth = 1f }
+    private val pNum = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 13f * sd
+        textAlign = Paint.Align.CENTER
+    }
+    private val pHead = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 11f * sd
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+    private val pChip = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10f * sd }
+
+    fun set(ym: YearMonth, selected: LocalDate, events: List<Ev>) {
+        this.ym = ym
+        this.selected = selected
+        val start = gridStart(ym)
+        val map = HashMap<LocalDate, List<Ev>>()
+        for (i in 0 until 42) {
+            val day = start.plusDays(i.toLong())
+            val l = events.filter { it.covers(day) }.sortedWith(compareBy<Ev>({ it.done }, { it.time }))
+            if (l.isNotEmpty()) map[day] = l
+        }
+        byDay = map
+        invalidate()
+    }
+
+    /** 위젯용: 글자 그림자(배경이 투명할 때 가독성) */
+    var glow = false
+
+    fun headerHeightDp() = 28
+
+    /** 위젯용: 화면 밖에서 월간 달력을 비트맵으로 그린다 (앱 화면과 동일한 그림) */
+    fun renderBitmap(wDp: Int, hDp: Int): android.graphics.Bitmap {
+        var wpx = (wDp * d).toInt().coerceAtLeast(10)
+        var hpx = (hDp * d).toInt().coerceAtLeast(10)
+        var scale = 1f
+        val maxPx = 2_200_000f
+        if (wpx.toFloat() * hpx > maxPx) scale = kotlin.math.sqrt(maxPx / (wpx.toFloat() * hpx))
+        measure(MeasureSpec.makeMeasureSpec(wpx, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(hpx, MeasureSpec.EXACTLY))
+        layout(0, 0, wpx, hpx)
+        val bmp = android.graphics.Bitmap.createBitmap((wpx * scale).toInt().coerceAtLeast(1), (hpx * scale).toInt().coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
+        val cv = Canvas(bmp)
+        cv.scale(scale, scale)
+        draw(cv)
+        return bmp
+    }
+
+    private fun headH() = 28f * d
+
+    private fun withAlpha(color: Int, a: Int) = Color.argb(a, Color.red(color), Color.green(color), Color.blue(color))
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val rows = gridRows(ym)
+        val cw = w / 7f
+        val hh = headH()
+        val ch = (h - hh) / rows
+
+        val sh = if (glow) 3f * d else 0f
+        pNum.setShadowLayer(sh, 0f, 1f * d, 0xB0000000.toInt())
+        pHead.setShadowLayer(sh, 0f, 1f * d, 0xB0000000.toInt())
+        pChip.setShadowLayer(sh, 0f, 1f * d, 0xB0000000.toInt())
+        val names = arrayOf("일", "월", "화", "수", "목", "금", "토")
+        for (i in 0..6) {
+            pHead.color = when (i) {
+                0 -> withAlpha(C.RED, 200)
+                6 -> withAlpha(C.BLUE, 200)
+                else -> C.SUB
+            }
+            c.drawText(names[i], cw * i + cw / 2f, hh * 0.68f, pHead)
+        }
+
+        pLine.strokeWidth = 1f
+        for (r in 0..rows) {
+            val y = hh + ch * r
+            c.drawLine(0f, y, w, y, pLine)
+        }
+
+        val start = gridStart(ym)
+        val today = LocalDate.now()
+        val lineH = 16f * d
+        for (r in 0 until rows) {
+            for (col in 0..6) {
+                val date = start.plusDays((r * 7 + col).toLong())
+                val x = cw * col
+                val y = hh + ch * r
+                val inMonth = YearMonth.from(date) == ym
+                val dim = if (inMonth) 255 else 90
+
+                if (date == selected) {
+                    rect.set(x + 2f * d, y + 3f * d, x + cw - 2f * d, y + ch - 2f * d)
+                    pFill.style = Paint.Style.FILL
+                    pFill.color = withAlpha(C.ACCENT, 30)
+                    c.drawRoundRect(rect, 10f * d, 10f * d, pFill)
+                }
+
+                if (date == hover) {
+                    rect.set(x + 2f * d, y + 3f * d, x + cw - 2f * d, y + ch - 2f * d)
+                    pFill.style = Paint.Style.FILL
+                    pFill.color = withAlpha(C.ACCENT, 70)
+                    c.drawRoundRect(rect, 10f * d, 10f * d, pFill)
+                }
+
+                // 날짜 숫자
+                val num = date.dayOfMonth.toString()
+                val cx = x + cw / 2f
+                val cyNum = y + 15f * d
+                pFill.style = Paint.Style.FILL
+                if (date == today) {
+                    pFill.color = C.TODAY
+                    c.drawCircle(cx, cyNum, 11f * d, pFill)
+                    pNum.color = C.BG
+                    pNum.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                } else {
+                    val base = when (col) {
+                        0 -> C.RED
+                        6 -> C.BLUE
+                        else -> C.TEXT
+                    }
+                    pNum.color = withAlpha(base, dim)
+                    pNum.typeface = Typeface.DEFAULT
+                }
+                val fm = pNum.fontMetrics
+                c.drawText(num, cx, cyNum - (fm.ascent + fm.descent) / 2f, pNum)
+
+                // 일정 칩
+                val list = byDay[date] ?: continue
+                val avail = ch - 31f * d
+                val maxLines = (avail / lineH).toInt()
+                if (maxLines <= 0) continue
+                val showN = if (list.size > maxLines) maxLines - 1 else list.size
+                var ty = y + 29f * d
+                for (k in 0 until showN) {
+                    val ev = list[k]
+                    val kc = kindColor(ev.kind)
+                    val chipH = lineH - 2f * d
+                    rect.set(x + 3f * d, ty, x + cw - 3f * d, ty + chipH)
+                    pFill.color = withAlpha(kc, if (ev.done) 22 else 48)
+                    if (!inMonth) pFill.alpha = (pFill.alpha * 0.55f).toInt()
+                    c.drawRoundRect(rect, 4f * d, 4f * d, pFill)
+                    // 좌측 색 막대
+                    rect.set(x + 3f * d, ty + 2f * d, x + 5.5f * d, ty + chipH - 2f * d)
+                    pFill.color = withAlpha(kc, if (ev.done) 90 else dim)
+                    c.drawRoundRect(rect, 1.2f * d, 1.2f * d, pFill)
+                    pChip.color = if (ev.done) withAlpha(C.SUB, dim) else withAlpha(C.TEXT, dim)
+                    pChip.isStrikeThruText = ev.done
+                    val n = pChip.breakText(stripPrefix(ev.title), true, cw - 14f * d, null)
+                    val fm2 = pChip.fontMetrics
+                    c.drawText(stripPrefix(ev.title), 0, n, x + 8.5f * d, ty + chipH / 2f - (fm2.ascent + fm2.descent) / 2f, pChip)
+                    ty += lineH
+                }
+                pChip.isStrikeThruText = false
+                if (list.size > showN) {
+                    pChip.color = withAlpha(C.SUB, dim)
+                    c.drawText("+${list.size - showN}", x + 6f * d, ty + lineH * 0.72f, pChip)
+                }
+            }
+        }
+    }
+
+    private fun cellAt(x: Float, y: Float): LocalDate? {
+        val rows = gridRows(ym)
+        val cw = width / 7f
+        val hh = headH()
+        val ch = (height - hh) / rows
+        if (y < hh || x < 0f || x >= width) return null
+        val row = ((y - hh) / ch).toInt()
+        if (row < 0 || row >= rows) return null
+        val col = (x / cw).toInt().coerceIn(0, 6)
+        return gridStart(ym).plusDays((row * 7 + col).toLong())
+    }
+
+    /** 누른 위치의 일정 칩 (없으면 null) */
+    private fun chipAt(x: Float, y: Float, date: LocalDate): Ev? {
+        val rows = gridRows(ym)
+        val hh = headH()
+        val ch = (height - hh) / rows
+        val rowTop = hh + ch * ((y - hh) / ch).toInt()
+        val list = byDay[date] ?: return null
+        val lineH = 16f * d
+        val maxLines = ((ch - 31f * d) / lineH).toInt()
+        if (maxLines <= 0) return null
+        val showN = if (list.size > maxLines) maxLines - 1 else list.size
+        val k = ((y - (rowTop + 29f * d)) / lineH).toInt()
+        return if (y >= rowTop + 29f * d && k in 0 until showN) list[k] else null
+    }
+
+    private fun startDrag(ev: Ev, from: LocalDate) {
+        val tv = android.widget.TextView(context).apply {
+            text = stripPrefix(ev.title)
+            textSize = 12f
+            setTextColor(C.TEXT)
+            setPadding((10 * d).toInt(), (5 * d).toInt(), (10 * d).toInt(), (5 * d).toInt())
+            background = rounded(context, C.SEL, 6)
+        }
+        tv.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        tv.layout(0, 0, tv.measuredWidth, tv.measuredHeight)
+        dragEv = ev
+        dragFrom = from
+        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        startDragAndDrop(ClipData.newPlainText("ev", ev.id), DragShadowBuilder(tv), null, 0)
+    }
+
+    override fun onDragEvent(e: DragEvent): Boolean {
+        when (e.action) {
+            DragEvent.ACTION_DRAG_STARTED -> return dragEv != null
+            DragEvent.ACTION_DRAG_ENTERED, DragEvent.ACTION_DRAG_LOCATION -> {
+                hover = cellAt(e.x, e.y)
+                invalidate()
+            }
+            DragEvent.ACTION_DRAG_EXITED -> { hover = null; invalidate() }
+            DragEvent.ACTION_DROP -> {
+                val t = cellAt(e.x, e.y)
+                val ev = dragEv
+                val from = dragFrom
+                hover = null
+                invalidate()
+                if (t != null && ev != null && from != null && t != from) onMove?.invoke(ev, from, t)
+                return true
+            }
+            DragEvent.ACTION_DRAG_ENDED -> { hover = null; dragEv = null; dragFrom = null; invalidate() }
+        }
+        return true
+    }
+
+    private val detector = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onDown(e: MotionEvent): Boolean = true
+
+        override fun onLongPress(e: MotionEvent) {
+            val date = cellAt(e.x, e.y) ?: return
+            val ev = chipAt(e.x, e.y, date) ?: return
+            startDrag(ev, date)
+        }
+
+        override fun onSingleTapUp(e: MotionEvent): Boolean {
+            val rows = gridRows(ym)
+            val cw = width / 7f
+            val hh = headH()
+            val ch = (height - hh) / rows
+            if (e.y < hh) return true
+            val col = (e.x / cw).toInt().coerceIn(0, 6)
+            val row = ((e.y - hh) / ch).toInt()
+            if (row < 0 || row >= rows) return true
+            onSelect?.invoke(gridStart(ym).plusDays((row * 7 + col).toLong()))
+            return true
+        }
+
+        override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+            if (abs(vx) > 900f && abs(vx) > abs(vy) * 1.5f) {
+                onSwipe?.invoke(if (vx < 0) 1 else -1)
+                return true
+            }
+            return false
+        }
+    })
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        return detector.onTouchEvent(e) || super.onTouchEvent(e)
+    }
+}
