@@ -9,6 +9,7 @@
     <ImageView android:id="@+id/w_add" android:layout_width="30dp" android:layout_height="match_parent" android:padding="5dp" android:src="@drawable/ic_add"/>
     <ImageView android:id="@+id/w_cfg" android:layout_width="30dp" android:layout_height="match_parent" android:padding="5dp" android:src="@drawable/ic_more"/>
   </LinearLayout>
+  <ImageView android:id="@+id/w_accent" android:layout_width="26dp" android:layout_height="3dp" android:layout_marginLeft="6dp" android:layout_marginBottom="4dp" android:scaleType="fitXY" android:src="@drawable/widget_accent_shape"/>
   <ListView android:id="@+id/ag_list" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:divider="@null" android:dividerHeight="0dp" android:scrollbars="none"/>
   <TextView android:id="@+id/ag_empty" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:padding="12dp" android:textSize="13sp" android:textColor="#8b97ad" android:visibility="gone"/>
   </LinearLayout>

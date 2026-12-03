@@ -127,7 +127,9 @@ class MainActivity : Activity() {
             setTextColor(C.TEXT)
             gravity = Gravity.CENTER
             setPadding(dp(14), dp(7), dp(14), dp(7))
-            background = rounded(this@MainActivity, C.CARD, 16)
+            background = rounded(this@MainActivity, (C.ACCENT and 0x00ffffff) or 0x2a000000, 16)
+            setTextColor(C.ACCENT)
+            paint.isFakeBoldText = true
             setOnClickListener { onClick() }
         }
 
@@ -169,8 +171,16 @@ class MainActivity : Activity() {
             rightMargin = dp(4)
         })
         bar.addView(iconBtn(R.drawable.ic_search) { startActivity(Intent(this, SearchActivity::class.java)) })
-        bar.addView(iconBtn(R.drawable.ic_chevron_left) { moveMonth(-1) })
-        bar.addView(iconBtn(R.drawable.ic_chevron_right) { moveMonth(1) })
+        // 이전/다음 달은 한 덩어리의 알약으로 묶어 위계를 준다
+        val navPill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(this@MainActivity, C.CARD, 22)
+            setPadding(dp(2), 0, dp(2), 0)
+        }
+        navPill.addView(iconBtn(R.drawable.ic_chevron_left) { moveMonth(-1) })
+        navPill.addView(iconBtn(R.drawable.ic_chevron_right) { moveMonth(1) })
+        bar.addView(navPill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(4); rightMargin = dp(2) })
         bar.addView(iconBtn(R.drawable.ic_more) { openMenu() })
         col.addView(bar)
 
@@ -325,27 +335,20 @@ class MainActivity : Activity() {
     }
 
     fun openMenu() {
-        val items = arrayOf("테마 선택", "노션 연동 설정", if (Store.lunarOn(this)) "음력 표시 끄기" else "음력 표시 켜기", "글자 크기")
-        val d = android.app.AlertDialog.Builder(this, if (C.LIGHT) android.R.style.Theme_Material_Light_Dialog_Alert else android.R.style.Theme_Material_Dialog_Alert)
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> showThemePicker(this)
-                    1 -> showSettings(this) { load() }
-                    2 -> { Store.setLunarOn(this, !Store.lunarOn(this)); render(); WidgetUpdater.render(applicationContext) }
-                    else -> {
-                        val names = arrayOf("작게", "보통", "크게", "아주 크게")
-                        val vals = floatArrayOf(0.9f, 1f, 1.15f, 1.3f)
-                        val cur = vals.indexOfFirst { it == Store.fontScale(this) }.let { if (it < 0) 1 else it }
-                        val d2 = android.app.AlertDialog.Builder(this, if (C.LIGHT) android.R.style.Theme_Material_Light_Dialog_Alert else android.R.style.Theme_Material_Dialog_Alert)
-                            .setTitle("글자 크기")
-                            .setSingleChoiceItems(names, cur) { dlg, i -> Store.setFontScale(this, vals[i]); dlg.dismiss(); recreate() }
-                            .create()
-                        d2.show(); d2.window?.setBackgroundDrawable(rounded(this, C.CARD, 24))
-                    }
+        val items = listOf("🎨  테마", "🔗  노션 연동 설정", if (Store.lunarOn(this)) "🌙  음력 표시 끄기" else "🌙  음력 표시 켜기", "🔠  글자 크기")
+        showSheetMenu(this, "설정", items) { which ->
+            when (which) {
+                0 -> showThemePicker(this)
+                1 -> showSettings(this) { load() }
+                2 -> { Store.setLunarOn(this, !Store.lunarOn(this)); render(); WidgetUpdater.render(applicationContext) }
+                else -> {
+                    val names = listOf("작게", "보통", "크게", "아주 크게")
+                    val vals = floatArrayOf(0.9f, 1f, 1.15f, 1.3f)
+                    val cur = vals.indexOfFirst { it == Store.fontScale(this) }.let { if (it < 0) 1 else it }
+                    showSheetMenu(this, "글자 크기", names, cur) { i -> Store.setFontScale(this, vals[i]); recreate() }
                 }
-            }.create()
-        d.show()
-        d.window?.setBackgroundDrawable(rounded(this, C.CARD, 24))
+            }
+        }
     }
 
     fun showUpdateBanner(text: String) {

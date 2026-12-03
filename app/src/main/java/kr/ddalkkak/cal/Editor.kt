@@ -11,6 +11,7 @@ import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.graphics.Canvas
 import android.graphics.Color
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
@@ -134,13 +135,21 @@ fun buildDayRows(act: Activity, box: LinearLayout, date: LocalDate, all: List<Ev
     box.removeAllViews()
     val list = sortDay(act, date, all.filter { it.covers(date) })
     if (list.isEmpty()) {
-        val tv = TextView(act).apply {
-            text = "일정이 없습니다"
-            setTextColor(C.SUB)
-            textSize = 14f
-            setPadding(act.dp(6), act.dp(10), 0, act.dp(10))
+        val empty = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(act.dp(6), act.dp(22), act.dp(6), act.dp(22))
         }
-        box.addView(tv)
+        empty.addView(TextView(act).apply { text = "🌿"; textSize = 30f; gravity = Gravity.CENTER })
+        empty.addView(TextView(act).apply {
+            text = "이 날은 비어 있어요"; setTextColor(C.TEXT); textSize = 15f; paint.isFakeBoldText = true
+            gravity = Gravity.CENTER; setPadding(0, act.dp(8), 0, 0)
+        })
+        empty.addView(TextView(act).apply {
+            text = "아래 ＋ 버튼이나 날짜 길게 누르기로 추가하세요"; setTextColor(C.SUB); textSize = 12.5f
+            gravity = Gravity.CENTER; setPadding(0, act.dp(4), 0, 0)
+        })
+        box.addView(empty, LinearLayout.LayoutParams(MATCH, WRAP))
         return
     }
     for ((idx, ev) in list.withIndex()) {
@@ -737,22 +746,63 @@ fun showColorPicker(act: Activity, kind: String, onDone: () -> Unit) {
 
 /** 노션 토큰 · DB 설정 창 */
 /** 테마 선택 창: 고르면 바로 적용 */
+/** 아래에서 올라오는 시트형 선택 목록. checked 는 현재 선택(표시), themes 가 있으면 색 견본을 함께 보여준다 */
+fun showSheetMenu(act: Activity, title: String, items: List<String>, checked: Int = -1, themes: List<ThemeDef?>? = null, onPick: (Int) -> Unit) {
+    val root = LinearLayout(act).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(act.dp(16), act.dp(4), act.dp(16), act.dp(12))
+    }
+    lateinit var dlg: AlertDialog
+    for ((i, label) in items.withIndex()) {
+        val row = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(C.SEL); cornerRadius = act.dp(16).toFloat()
+                if (i == checked) setStroke(act.dp(2), C.ACCENT)
+            }
+            setPadding(act.dp(14), act.dp(14), act.dp(14), act.dp(14))
+            setOnClickListener { dlg.dismiss(); onPick(i) }
+        }
+        val th = themes?.getOrNull(i)
+        if (th != null) {
+            val sw = object : View(act) {
+                override fun onDraw(c: Canvas) {
+                    val p = Paint(Paint.ANTI_ALIAS_FLAG)
+                    p.color = Color.parseColor(th.bg)
+                    c.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), 12f * resources.displayMetrics.density, 12f * resources.displayMetrics.density, p)
+                    p.color = Color.parseColor(th.card)
+                    c.drawRoundRect(width * 0.12f, height * 0.58f, width * 0.88f, height * 0.86f, 6f, 6f, p)
+                    val cols = intArrayOf(Color.parseColor(th.accent), Color.parseColor(th.red), Color.parseColor(th.palette[0]))
+                    for (k in 0..2) { p.color = cols[k]; c.drawCircle(width * (0.26f + 0.24f * k), height * 0.32f, height * 0.12f, p) }
+                }
+            }
+            row.addView(sw, LinearLayout.LayoutParams(act.dp(64), act.dp(40)).apply { rightMargin = act.dp(14) })
+        }
+        row.addView(TextView(act).apply {
+            text = label; textSize = 15f; setTextColor(C.TEXT)
+            if (i == checked) paint.isFakeBoldText = true
+        }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        if (i == checked) row.addView(TextView(act).apply { text = "✓"; textSize = 17f; setTextColor(C.ACCENT); paint.isFakeBoldText = true })
+        root.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(8) })
+    }
+    dlg = dialogBuilder(act)
+        .setCustomTitle(sheetHeader(act, title))
+        .setView(android.widget.ScrollView(act).apply { addView(root) })
+        .create()
+    dlg.show()
+    styleSheet(act, dlg)
+}
+
 fun showThemePicker(act: Activity) {
     val cur = Store.theme(act)
     val pick = Themes.PICK
-    val dlg = dialogBuilder(act)
-        .setCustomTitle(titleView(act, "테마 선택"))
-        .setSingleChoiceItems(pick.map { it.second }.toTypedArray(), pick.indexOfFirst { it.first == cur }.coerceAtLeast(0)) { d, which ->
-            Store.setTheme(act, pick[which].first)
-            Themes.apply(act)
-            WidgetUpdater.render(act.applicationContext)
-            d.dismiss()
-            act.recreate()
-        }
-        .setNegativeButton("닫기", null)
-        .create()
-    dlg.show()
-    styleDialog(act, dlg)
+    showSheetMenu(act, "테마", pick.map { it.second }, pick.indexOfFirst { it.first == cur }.coerceAtLeast(0), pick.map { p -> Themes.ALL.firstOrNull { it.key == p.first } }) { which ->
+        Store.setTheme(act, pick[which].first)
+        Themes.apply(act)
+        WidgetUpdater.render(act.applicationContext)
+        act.recreate()
+    }
 }
 
 fun showSettings(act: Activity, onSaved: () -> Unit) {

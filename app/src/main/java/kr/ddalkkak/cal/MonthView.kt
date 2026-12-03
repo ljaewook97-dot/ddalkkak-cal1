@@ -34,6 +34,7 @@ class MonthView(ctx: Context) : View(ctx) {
     private val d = resources.displayMetrics.density
     private val sd = resources.displayMetrics.scaledDensity
     private val rect = RectF()
+    private val pStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
     private val pFill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pLine = Paint().apply { color = C.LINE; strokeWidth = 1f }
@@ -114,11 +115,6 @@ class MonthView(ctx: Context) : View(ctx) {
             c.drawText(names[i], cw * i + cw / 2f, hh * 0.68f, pHead)
         }
 
-        pLine.strokeWidth = 1f
-        for (r in 0..rows) {
-            val y = hh + ch * r
-            c.drawLine(0f, y, w, y, pLine)
-        }
 
         val start = gridStart(ym)
         val today = LocalDate.now()
@@ -131,19 +127,30 @@ class MonthView(ctx: Context) : View(ctx) {
                 val inMonth = YearMonth.from(date) == ym
                 val dim = if (inMonth) 255 else 90
 
-                if (date == today && date != selected) {
-                    // 오늘 칸은 포인트색으로 은은하게 칠해 한눈에 보이게
-                    rect.set(x + 2f * d, y + 3f * d, x + cw - 2f * d, y + ch - 2f * d)
-                    pFill.style = Paint.Style.FILL
-                    pFill.color = withAlpha(C.TODAY, 26)
+                // 칸 바탕: 이번 달 날짜는 은은한 타일(주말은 살짝 붉은/푸른 기)
+                rect.set(x + 1.5f * d, y + 2f * d, x + cw - 1.5f * d, y + ch - 1.5f * d)
+                pFill.style = Paint.Style.FILL
+                pFill.color = if (!inMonth) withAlpha(C.SEL, 12)
+                    else if (col == 0) withAlpha(C.RED, 16) else if (col == 6) withAlpha(C.BLUE, 16) else withAlpha(C.SEL, 40)
+                c.drawRoundRect(rect, 10f * d, 10f * d, pFill)
+
+                if (date == today) {
+                    // 오늘 칸: 포인트색 바탕 + 테두리
+                    pFill.color = withAlpha(C.TODAY, 40)
                     c.drawRoundRect(rect, 10f * d, 10f * d, pFill)
+                    pStroke.strokeWidth = 1.4f * d
+                    pStroke.color = withAlpha(C.TODAY, 210)
+                    c.drawRoundRect(rect, 10f * d, 10f * d, pStroke)
                 }
 
                 if (date == selected) {
-                    rect.set(x + 2f * d, y + 3f * d, x + cw - 2f * d, y + ch - 2f * d)
-                    pFill.style = Paint.Style.FILL
-                    pFill.color = withAlpha(C.ACCENT, 30)
+                    pFill.color = withAlpha(C.ACCENT, 34)
                     c.drawRoundRect(rect, 10f * d, 10f * d, pFill)
+                    if (date != today) {
+                        pStroke.strokeWidth = 1.4f * d
+                        pStroke.color = withAlpha(C.ACCENT, 200)
+                        c.drawRoundRect(rect, 10f * d, 10f * d, pStroke)
+                    }
                 }
 
                 if (date == hover) {
@@ -230,9 +237,16 @@ class MonthView(ctx: Context) : View(ctx) {
                         pChip.color = if (ev.done) withAlpha(C.SUB, dim) else withAlpha(C.TEXT, dim)
                     }
                     pChip.isStrikeThruText = ev.done
-                    val n = pChip.breakText(stripPrefix(ev.title), true, cw - 14f * d, null)
+                    val tt0 = stripPrefix(ev.title)
+                    val n = pChip.breakText(tt0, true, cw - 14f * d, null)
                     val fm2 = pChip.fontMetrics
-                    c.drawText(stripPrefix(ev.title), 0, n, x + (if (C.CHIP_SOLID) 6.5f else 8.5f) * d, ty + chipH / 2f - (fm2.ascent + fm2.descent) / 2f, pChip)
+                    val tx = x + (if (C.CHIP_SOLID) 6.5f else 8.5f) * d
+                    val ty2 = ty + chipH / 2f - (fm2.ascent + fm2.descent) / 2f
+                    if (n < tt0.length && n > 1) {
+                        // 잘릴 때는 끝에 … 을 붙여 더 있다는 걸 알려준다
+                        val m = pChip.breakText(tt0, true, cw - 14f * d - pChip.measureText("…"), null).coerceAtLeast(1)
+                        c.drawText(tt0.substring(0, m) + "…", tx, ty2, pChip)
+                    } else c.drawText(tt0, 0, n, tx, ty2, pChip)
                     ty += lineH
                 }
                 pChip.isStrikeThruText = false

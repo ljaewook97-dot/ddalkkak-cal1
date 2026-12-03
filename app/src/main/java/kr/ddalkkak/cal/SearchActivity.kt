@@ -49,8 +49,9 @@ class SearchActivity : Activity() {
         }
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         bar.addView(TextView(this).apply {
-            text = "‹"; textSize = 30f; setTextColor(C.TEXT)
-            setPadding(dp(6), 0, dp(14), dp(4))
+            text = "‹"; textSize = 26f; setTextColor(C.TEXT); gravity = Gravity.CENTER
+            background = rounded(this@SearchActivity, C.CARD, 20)
+            setPadding(dp(14), 0, dp(14), dp(3))
             setOnClickListener { finish() }
         })
         et = EditText(this).apply {
@@ -103,7 +104,12 @@ class SearchActivity : Activity() {
     fun show(list: List<Ev>) {
         box.removeAllViews()
         status.setTextColor(C.SUB)
-        status.text = if (list.isEmpty()) "찾은 일정이 없어요" else "${list.size}건 · 눌러서 그 날짜로 이동"
+        status.text = if (list.isEmpty()) "" else "${list.size}건 · 눌러서 그 날짜로 이동"
+        if (list.isEmpty()) {
+            box.addView(TextView(this).apply { text = "🔍"; textSize = 32f; gravity = Gravity.CENTER; setPadding(0, dp(50), 0, 0) })
+            box.addView(TextView(this).apply { text = "찾은 일정이 없어요"; textSize = 15f; setTextColor(C.TEXT); paint.isFakeBoldText = true; gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) })
+            box.addView(TextView(this).apply { text = "제목, 그룹 이름, 날짜(12/3)로 찾아보세요"; textSize = 12.5f; setTextColor(C.SUB); gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) })
+        }
         var lastYm = ""
         for (ev in list) {
             val d = ev.startDay

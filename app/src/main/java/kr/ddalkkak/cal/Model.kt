@@ -91,6 +91,36 @@ object Themes {
             "#f1f3f7", "#9aa3b2", "#4da3ff", "#ff6b6b", "#5aa9ff",
             "#ff5a5f", "#ffffff", true, "#0b0d12",
             listOf("#34d399", "#fbbf24", "#f472b6", "#f87171", "#38bdf8", "#a78bfa", "#2dd4bf", "#facc15", "#fb923c", "#a3e635", "#60a5fa", "#e879f9")
+        ),
+        ThemeDef(
+            "forest", "숲속 다크", "#121a16", "#1a2520", "#25352d", "#22302a",
+            "#e6efe9", "#8fa399", "#5fd08a", "#ef7b72", "#6bb5e8",
+            "#5fd08a", "#0d1511", true, "#0d1511",
+            listOf("#34d399", "#fbbf24", "#f472b6", "#f87171", "#38bdf8", "#a78bfa", "#2dd4bf", "#facc15", "#fb923c", "#a3e635", "#60a5fa", "#e879f9")
+        ),
+        ThemeDef(
+            "midnight", "미드나잇 보라", "#12101f", "#1b1830", "#292546", "#231f3a",
+            "#ece9f7", "#9a94b8", "#a58bff", "#ff7a9a", "#7aa7ff",
+            "#a58bff", "#12101f", true, "#12101f",
+            listOf("#34d399", "#fbbf24", "#f472b6", "#f87171", "#38bdf8", "#a78bfa", "#2dd4bf", "#facc15", "#fb923c", "#a3e635", "#60a5fa", "#e879f9")
+        ),
+        ThemeDef(
+            "paper", "종이 (따뜻한 라이트)", "#faf6ef", "#f1ebe0", "#e8dfd0", "#e5dccb",
+            "#2d2a26", "#8a8173", "#c2703d", "#c8443b", "#3d7ab8",
+            "#c2703d", "#ffffff", true, "#ffffff",
+            listOf("#33b679", "#f09300", "#e67c73", "#d50000", "#039be5", "#8e24aa", "#0b8043", "#f6bf26", "#f4511e", "#7cb342", "#3f51b5", "#616161"), true
+        ),
+        ThemeDef(
+            "sakura", "벚꽃 라이트", "#fff7f9", "#fdeaf0", "#f9dbe5", "#f4d5e0",
+            "#3a2530", "#94727f", "#e0587f", "#d6334f", "#5b7fd1",
+            "#e0587f", "#ffffff", true, "#ffffff",
+            listOf("#33b679", "#f09300", "#e67c73", "#d50000", "#039be5", "#8e24aa", "#0b8043", "#f6bf26", "#f4511e", "#7cb342", "#3f51b5", "#616161"), true
+        ),
+        ThemeDef(
+            "ocean", "바다 라이트", "#f4f9fc", "#e6f1f8", "#d6e8f3", "#d3e4ef",
+            "#12293a", "#5f7d92", "#0b8fd6", "#d9434e", "#2a6fd0",
+            "#0b8fd6", "#ffffff", true, "#ffffff",
+            listOf("#33b679", "#f09300", "#e67c73", "#d50000", "#039be5", "#8e24aa", "#0b8043", "#f6bf26", "#f4511e", "#7cb342", "#3f51b5", "#616161"), true
         )
     )
 

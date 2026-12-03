@@ -274,6 +274,7 @@ private fun WidgetUpdater.bgAndHeader(ctx: Context, rv: RemoteViews, id: Int, op
     rv.setInt(R.id.w_bg, "setColorFilter", C.BG)
     rv.setInt(R.id.w_bg, "setImageAlpha", (opacity.coerceIn(0, 100) * 255 / 100))
     rv.setTextColor(R.id.w_title, C.TEXT)
+    rv.setInt(R.id.w_accent, "setColorFilter", C.ACCENT)
     for (iid in intArrayOf(R.id.w_add, R.id.w_cfg)) rv.setInt(iid, "setColorFilter", C.TEXT)
     rv.setTextViewText(R.id.w_title, title)
     rv.setTextViewText(R.id.w_status, if (err) "!" else "")
@@ -386,6 +387,8 @@ fun ddayItems(ctx: Context, id: Int): List<Ev> {
 
 fun ddayRow(ctx: Context, e: Ev, today: LocalDate): RemoteViews {
     val rv = RemoteViews(ctx.packageName, R.layout.widget_dday_row)
+    rv.setInt(R.id.dd_card, "setColorFilter", C.SEL)
+    rv.setInt(R.id.dd_card, "setImageAlpha", 150)
     rv.setTextViewText(R.id.dd_l, ddayLabel(e.startDay, today))
     rv.setTextColor(R.id.dd_l, if (e.startDay == today) C.RED else C.ACCENT)
     val tt = stripPrefix(e.title)

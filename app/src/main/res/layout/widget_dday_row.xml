@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/dd_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="44dp" android:orientation="horizontal" android:gravity="center_vertical" android:paddingLeft="8dp" android:paddingRight="6dp" android:paddingTop="4dp" android:paddingBottom="4dp">
-  <TextView android:id="@+id/dd_l" android:layout_width="64dp" android:layout_height="wrap_content" android:textSize="22sp" android:textStyle="bold" android:textColor="#5eb0ff"/>
-  <TextView android:id="@+id/dd_t" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:maxLines="2" android:ellipsize="end" android:textSize="14sp" android:textColor="#e8edf5"/>
-</LinearLayout>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/dd_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="3dp" android:paddingBottom="3dp">
+  <ImageView android:id="@+id/dd_card" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:src="@drawable/widget_row_shape"/>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="44dp" android:orientation="horizontal" android:gravity="center_vertical" android:paddingLeft="10dp" android:paddingRight="8dp" android:paddingTop="5dp" android:paddingBottom="5dp">
+    <TextView android:id="@+id/dd_l" android:layout_width="62dp" android:layout_height="wrap_content" android:textSize="21sp" android:textStyle="bold" android:textColor="#5eb0ff"/>
+    <TextView android:id="@+id/dd_t" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:maxLines="2" android:ellipsize="end" android:textSize="14sp" android:textColor="#e8edf5"/>
+  </LinearLayout>
+</FrameLayout>
