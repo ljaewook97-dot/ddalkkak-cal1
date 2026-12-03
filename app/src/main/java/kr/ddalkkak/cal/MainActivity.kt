@@ -104,7 +104,7 @@ class MainActivity : Activity() {
     }
 
     private var styleSig = ""
-    private fun sig() = listOf(Store.theme(this), Store.chipStyle(this), Store.labelPalette(this), Store.accentPick(this)).joinToString("|")
+    private fun sig() = listOf(Store.theme(this), Store.chipStyle(this), Store.typeStyle(this, "personal"), Store.typeStyle(this, "work"), Store.labelPalette(this), Store.accentPick(this)).joinToString("|")
 
     override fun onResume() {
         super.onResume()

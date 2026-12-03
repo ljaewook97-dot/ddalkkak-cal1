@@ -252,6 +252,8 @@ class MonthView(ctx: Context) : View(ctx) {
             }
         }
 
+        val stP = Themes.styleFor(context, "personal")
+        val stW = Themes.styleFor(context, "work")
         // 일정 칩은 칸 바탕을 모두 그린 뒤에 그린다(이어진 칩이 옆 칸 바탕에 덮이지 않게)
         for (r in 0 until rows) {
             for (col in 0..6) {
@@ -275,6 +277,7 @@ class MonthView(ctx: Context) : View(ctx) {
                     val ev = list[k]
                     if (ev == null) { ty += lineH; continue }
                     val kc = kindColor(ev.kind)
+                    val (solid, minimal) = if (evType(context, ev) == "personal") stP else stW
                     val chipH = lineH - 2f * d
                     // 여러 날짜 일정: 앞·뒤 날짜가 같은 주에 이어지면 그쪽 모서리를 직각으로 하고 칸 틈을 메운다
                     val prev = ev.isMulti() && col > 0 && ev.covers(date.minusDays(1))
@@ -286,7 +289,7 @@ class MonthView(ctx: Context) : View(ctx) {
                         rect.set(left, top, right, bottom)
                         return android.graphics.Path().apply { addRoundRect(rect, floatArrayOf(rl, rl, rrr, rrr, rrr, rrr, rl, rl), android.graphics.Path.Direction.CW) }
                     }
-                    if (C.CHIP_SOLID) {
+                    if (solid) {
                         pFill.color = withAlpha(kc, if (ev.done) 70 else 255)
                         if (!inMonth) pFill.alpha = (pFill.alpha * 0.5f).toInt()
                         c.drawPath(chipPath(l, ty, rr, ty + chipH, 5f * d), pFill)
@@ -294,7 +297,7 @@ class MonthView(ctx: Context) : View(ctx) {
                     } else {
                         pFill.color = withAlpha(kc, if (ev.done) 26 else 66)
                         if (!inMonth) pFill.alpha = (pFill.alpha * 0.55f).toInt()
-                        if (!C.CHIP_MINIMAL) c.drawPath(chipPath(l, ty, rr, ty + chipH, 4f * d), pFill)
+                        if (!minimal) c.drawPath(chipPath(l, ty, rr, ty + chipH, 4f * d), pFill)
                         if (!prev) {
                             rect.set(x + 3f * d, ty + 2f * d, x + 5.5f * d, ty + chipH - 2f * d)
                             pFill.color = withAlpha(kc, if (ev.done) 90 else dim)
@@ -311,7 +314,7 @@ class MonthView(ctx: Context) : View(ctx) {
                     val avW = cw * spanCols - 14f * d
                     val n = pChip.breakText(tt0, true, avW, null)
                     val fm2 = pChip.fontMetrics
-                    val tx = x + (if (C.CHIP_SOLID) 6.5f else 8.5f) * d
+                    val tx = x + (if (solid) 6.5f else 8.5f) * d
                     val ty2 = ty + chipH / 2f - (fm2.ascent + fm2.descent) / 2f
                     if (n < tt0.length && n > 1) {
                         // 잘릴 때는 끝에 … 을 붙여 더 있다는 걸 알려준다

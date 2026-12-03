@@ -33,14 +33,14 @@ class StyleActivity : Activity() {
 
     private fun sample(): List<Ev> {
         val t = LocalDate.now()
-        fun e(id: String, title: String, plus: Long, k: String, time: String = "") =
-            Ev(id, title, if (time.isEmpty()) t.plusDays(plus).toString() else "${t.plusDays(plus)}T$time:00+09:00", "", false, k, "", false)
+        fun e(id: String, title: String, plus: Long, k: String, time: String = "", type: String = "work") =
+            Ev(id, title, if (time.isEmpty()) t.plusDays(plus).toString() else "${t.plusDays(plus)}T$time:00+09:00", "", false, k, type, false)
         val kinds = Store.kinds(this).ifEmpty { listOf("프로젝트 A", "프로젝트 B", "업무", "개인") }
         fun k(i: Int) = kinds[i % kinds.size]
         return listOf(
             e("s1", "도면 수정", 0, k(0), "10:00"), e("s2", "결재 요청 및 검토", 0, k(1)),
-            e("s3", "참여기관 협의", 1, k(2), "14:00"), e("s4", "중간보고", 2, k(3)),
-            e("s5", "현장 답사", 4, k(0)), e("s6", "제안서 제출", 4, k(1)), e("s7", "준공 협의", 7, k(2))
+            e("s3", "참여기관 협의", 1, k(2), "14:00"), e("s4", "저녁 약속", 2, k(3), "", "personal"),
+            e("s5", "현장 답사", 4, k(0)), e("s6", "러닝 5km", 4, k(1), "", "personal"), e("s7", "준공 협의", 7, k(2))
         )
     }
 
@@ -142,6 +142,15 @@ class StyleActivity : Activity() {
         list.addView(title("라벨 스타일"))
         list.addView(scrollRow(Themes.CHIP_STYLES.map { (key, label) ->
             chip(label.substringBefore(" ("), emptyList(), Store.chipStyle(this) == key) { pick { Store.setChipStyle(this, key) } }
+        }))
+
+        list.addView(title("개인 일정 라벨"))
+        list.addView(scrollRow(listOf("theme" to "위와 동일", "soft" to "띠 + 은은한 배경", "solid" to "꽉 찬 색", "minimal" to "띠 + 글자만").map { (key, label) ->
+            chip(label, emptyList(), Store.typeStyle(this, "personal") == key) { pick { Store.setTypeStyle(this, "personal", key) } }
+        }))
+        list.addView(title("업무 일정 라벨"))
+        list.addView(scrollRow(listOf("theme" to "위와 동일", "soft" to "띠 + 은은한 배경", "solid" to "꽉 찬 색", "minimal" to "띠 + 글자만").map { (key, label) ->
+            chip(label, emptyList(), Store.typeStyle(this, "work") == key) { pick { Store.setTypeStyle(this, "work", key) } }
         }))
 
         list.addView(title("라벨 색"))

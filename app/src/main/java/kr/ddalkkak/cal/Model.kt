@@ -151,6 +151,14 @@ object Themes {
         Triple("vivid", "선명한 색", ALL[3].palette),
         Triple("pastel", "파스텔", listOf("#a8d8b9", "#ffd6a5", "#ffadc8", "#ff9f9f", "#9bd1ff", "#cdb4f6", "#9ee6d8", "#fff0a3", "#ffc09f", "#c9e69b", "#a5c8ff", "#f1b6f5"))
     )
+    /** 분류(personal/work)별 칩 모양 (solid, minimal). 따로 고르지 않았으면 전체 라벨 스타일을 따른다 */
+    fun styleFor(ctx: Context, type: String): Pair<Boolean, Boolean> = when (Store.typeStyle(ctx, type)) {
+        "soft" -> false to false
+        "solid" -> true to false
+        "minimal" -> false to true
+        else -> C.CHIP_SOLID to C.CHIP_MINIMAL
+    }
+
     val CHIP_STYLES = listOf("theme" to "테마 기본", "soft" to "은은한 배경 + 띠 (노션)", "solid" to "꽉 찬 색 (구글)", "minimal" to "띠 + 글자만 (깔끔)")
     val ACCENTS = listOf("theme" to "테마 기본", "#4da3ff" to "파랑", "#14b8a6" to "청록", "#34c58a" to "초록", "#f08a24" to "주황", "#ec5a8c" to "분홍", "#9a6bff" to "보라", "#e5484d" to "빨강")
 
@@ -330,6 +338,9 @@ object Store {
 
     fun widgetText(c: Context, id: Int): String = p(c).getString("wtx_$id", "auto") ?: "auto"
     fun setWidgetText(c: Context, id: Int, v: String) { p(c).edit().putString("wtx_$id", v).apply() }
+    /** 개인/업무 일정 각각의 라벨 스타일: theme(위 스타일과 동일) / soft / solid / minimal */
+    fun typeStyle(c: Context, type: String): String = p(c).getString("tstyle_$type", "theme") ?: "theme"
+    fun setTypeStyle(c: Context, type: String, v: String) { p(c).edit().putString("tstyle_$type", v).apply() }
     fun chipStyle(c: Context): String = p(c).getString("chipstyle", "theme") ?: "theme"
     fun setChipStyle(c: Context, v: String) { p(c).edit().putString("chipstyle", v).apply() }
     fun labelPalette(c: Context): String = p(c).getString("labelpal", "theme") ?: "theme"
@@ -380,6 +391,7 @@ fun sortDay(ctx: Context, date: LocalDate, list: List<Ev>): List<Ev> {
         compareBy<Ev>(
             { it.done },
             { val i = manual.indexOf(it.id); if (i < 0) Int.MAX_VALUE else i },
+            { if (evType(ctx, it) == "personal") 0 else 1 },   // 기본: 개인 → 업무 (직접 순서를 바꾸면 그게 우선)
             { it.time },
             { it.kind },
             { it.title }
