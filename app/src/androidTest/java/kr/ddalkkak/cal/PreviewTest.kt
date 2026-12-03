@@ -386,6 +386,15 @@ class PreviewTest {
         shot("scr_undo")
         inst.runOnMainSync { showEditor(act, null, t) {} }
         shot("scr_editor_repeat")
+        inst.runOnMainSync { act.previewSet(YearMonth.from(t), t, evs, true) }
+        inst.runOnMainSync {
+            val bmpI = Bitmap.createBitmap(432, 432, Bitmap.Config.ARGB_8888)
+            val cI = Canvas(bmpI)
+            cI.drawColor(Color.parseColor("#0f172a"))
+            val fg = ctx.getDrawable(R.drawable.ic_fg)!!
+            fg.setBounds(0, 0, 432, 432); fg.draw(cI)
+            java.io.FileOutputStream(java.io.File(ctx.filesDir, "icon_preview.png")).use { bmpI.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
         inst.runOnMainSync { act.finish() }
         val sa = inst.startActivitySync(
             android.content.Intent(ctx, SearchActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
