@@ -177,7 +177,7 @@ class PreviewTest {
                     root.addView(mv, LinearLayout.LayoutParams(-1, 0, 3f))
                     root.addView(android.widget.TextView(act).apply { text = "${ym.monthValue}월 11일 목요일"; textSize = 15f; setTextColor(C.TEXT); paint.isFakeBoldText = true; setPadding(act.dp(8), act.dp(12), 0, act.dp(6)) })
                     val box = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-                    buildDayRows(act, box, ym.atDay(11), evs) {}
+                    buildDayRows(act, box, ym.atDay(11), evs, {})
                     root.addView(box, LinearLayout.LayoutParams(-1, 0, 2f))
                     save(root, 390, 780, "theme_${t.key}_app")
                     widget(340, 480, "theme_${t.key}_widget")
