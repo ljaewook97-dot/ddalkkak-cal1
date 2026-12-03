@@ -24,7 +24,7 @@ import android.widget.RemoteViews
 import java.time.LocalDate
 import java.time.YearMonth
 
-class CalendarWidget : AppWidgetProvider() {
+open class CalendarWidget : AppWidgetProvider() {
     override fun onEnabled(context: Context) {
         SyncJobService.schedule(context)
     }
@@ -159,7 +159,7 @@ object WidgetUpdater {
 
     private fun renderMonth(ctx: Context) {
         val mgr = AppWidgetManager.getInstance(ctx)
-        val ids = mgr.getAppWidgetIds(ComponentName(ctx, CalendarWidget::class.java))
+        val ids = mgr.getAppWidgetIds(ComponentName(ctx, CalendarWidget::class.java)) + mgr.getAppWidgetIds(ComponentName(ctx, CoverCalendarWidget::class.java))
         if (ids.isEmpty()) return
         Themes.apply(ctx)
         val ym = Store.widgetYm(ctx)
@@ -352,6 +352,9 @@ fun WidgetUpdater.renderAgenda(ctx: Context) {
     }
     Themes.apply(ctx)
 }
+
+/** 갤럭시 Z 플립 커버 화면(플렉스 윈도우)에 올리는 달력 위젯. 그리는 방식은 일반 달력 위젯과 같다 */
+class CoverCalendarWidget : CalendarWidget()
 
 /** 개인/업무 라벨 스타일(은은한 배경·꽉 찬 색·띠+글자)을 위젯 목록의 글자에도 적용한다 */
 fun styleLabel(ctx: Context, sb: SpannableStringBuilder, from: Int, to: Int, e: Ev, done: Boolean = false) {
