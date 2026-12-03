@@ -202,6 +202,7 @@ object WidgetUpdater {
         val bmp = onMainBlocking {
             val mv = MonthView(ctx)
             mv.glow = opacity < 70
+            mv.lunarOn = Store.widgetLunar(ctx, widgetId)
             mv.set(ym, LocalDate.of(1970, 1, 1), evs)
             mv.renderBitmap((wDp - 16).coerceAtLeast(100), (hDp - 16 - 36).coerceAtLeast(100))
         }
@@ -368,7 +369,16 @@ fun buildDday(ctx: Context, id: Int, type: String, kind: String, opacity: Int, e
         rv.setViewVisibility(r[i], View.VISIBLE)
         rv.setTextViewText(l[i], ddayLabel(e.startDay, today))
         rv.setTextColor(l[i], if (e.startDay == today) C.RED else C.ACCENT)
-        rv.setTextViewText(t[i], stripPrefix(e.title))
+        val tt = stripPrefix(e.title)
+        val sbk = SpannableStringBuilder(tt)
+        sbk.setSpan(ForegroundColorSpan(C.TEXT), 0, tt.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (e.kind.isNotEmpty()) {
+            val st0 = sbk.length
+            sbk.append("\n").append(e.kind)
+            sbk.setSpan(ForegroundColorSpan(kindColor(e.kind)), st0 + 1, sbk.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sbk.setSpan(android.text.style.RelativeSizeSpan(0.8f), st0 + 1, sbk.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        rv.setTextViewText(t[i], sbk)
         rv.setTextColor(t[i], C.TEXT)
         rv.setOnClickPendingIntent(r[i], dayPending(ctx, e.startDay, 500 + id * 10 + i))
     }

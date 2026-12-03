@@ -29,6 +29,10 @@ class MainActivity : Activity() {
     private lateinit var chipRow: LinearLayout
     private lateinit var typeRow: LinearLayout
     private lateinit var ddayRow: LinearLayout
+    private lateinit var filterBox: LinearLayout
+    private lateinit var filterBtn: TextView
+    private var filterOpen = false
+    private var filterAnim: android.animation.ValueAnimator? = null
     private lateinit var ddayScroll: android.widget.HorizontalScrollView
     private var previewMode = false
     private lateinit var panel: LinearLayout
@@ -174,29 +178,44 @@ class MainActivity : Activity() {
             bottomMargin = dp(8)
         })
 
-        ddayRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(4), 0, dp(4), 0) }
+        // 위쪽은 한 줄로: [필터] + 가장 가까운 D-day 1~2개. 필터를 누르면 업무/개인·그룹 줄이 펼쳐진다
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), 0, dp(4), dp(6))
+        }
+        filterBtn = TextView(this).apply {
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setPadding(dp(13), dp(6), dp(13), dp(6))
+            setOnClickListener { filterOpen = !filterOpen; applyFilterOpen(true); buildChips() }
+        }
+        topRow.addView(filterBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
+        ddayRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         ddayScroll = android.widget.HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
-            visibility = View.GONE
             addView(ddayRow)
         }
-        col.addView(ddayScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+        topRow.addView(ddayScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        col.addView(topRow)
 
+        filterBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         typeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(4), 0, dp(4), dp(6))
         }
-        col.addView(typeRow)
+        filterBox.addView(typeRow)
         chipRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(4), 0, dp(4), 0)
         }
-        col.addView(android.widget.HorizontalScrollView(this).apply {
+        filterBox.addView(android.widget.HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(chipRow)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(6)
         })
+        col.addView(filterBox)
 
         monthView = MonthView(this)
         monthView.onSelect = { d ->
@@ -374,6 +393,14 @@ class MainActivity : Activity() {
         chipRow.removeAllViews()
         val t = Store.appType(this)
         var f = Store.appFilter(this)
+        val active = f.isNotEmpty() || t.isNotEmpty()
+        filterBtn.text = when {
+            f.isNotEmpty() -> "필터 · $f"
+            t.isNotEmpty() -> "필터 · " + Notion.typeName(t)
+            else -> if (filterOpen) "필터 ▴" else "필터 ▾"
+        }
+        filterBtn.setTextColor(if (active) C.BG else C.TEXT)
+        filterBtn.background = rounded(this, if (active) C.ACCENT else C.CARD, 16)
         fun pillView(label: String, on: Boolean, color: Int, onTextColor: Int, click: () -> Unit, long: (() -> Unit)? = null): TextView =
             TextView(this).apply {
                 text = label
@@ -419,29 +446,69 @@ class MainActivity : Activity() {
     private fun buildDdays(list: List<Ev> = Store.ddays(this)) {
         ddayRow.removeAllViews()
         val today = LocalDate.now()
-        val up = list.filter { !it.done && !it.startDay.isBefore(today) }.sortedBy { it.startDay }.take(8)
+        val up = list.filter { !it.done && !it.startDay.isBefore(today) }.sortedBy { it.startDay }.take(2)
         ddayScroll.visibility = if (up.isEmpty()) View.GONE else View.VISIBLE
         for (e in up) {
             val c = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 background = rounded(this@MainActivity, C.CARD, 14)
-                setPadding(dp(12), dp(8), dp(14), dp(8))
+                setPadding(dp(10), dp(5), dp(12), dp(5))
                 setOnClickListener {
                     sel = e.startDay; ym = YearMonth.from(sel); setPanel(true); showCached(); load()
                 }
             }
             c.addView(TextView(this).apply {
-                text = ddayLabel(e.startDay, today); textSize = 17f; paint.isFakeBoldText = true
+                text = ddayLabel(e.startDay, today); textSize = 13f; paint.isFakeBoldText = true
                 setTextColor(if (e.startDay == today) C.RED else C.ACCENT)
             })
             c.addView(TextView(this).apply {
-                text = stripPrefix(e.title); textSize = 13f; setTextColor(C.TEXT); maxLines = 1
-                setPadding(dp(8), 0, 0, 0)
+                text = stripPrefix(e.title); textSize = 12f; setTextColor(C.TEXT); maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(dp(6), 0, 0, 0)
             })
             ddayRow.addView(c, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
         }
     }
+
+    /** 필터 줄(업무/개인 + 그룹)을 부드럽게 펼치거나 접는다 */
+    private fun applyFilterOpen(animate: Boolean) {
+        filterAnim?.cancel()
+        val lp = filterBox.layoutParams
+        if (!animate) {
+            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            filterBox.layoutParams = lp
+            filterBox.visibility = if (filterOpen) View.VISIBLE else View.GONE
+            return
+        }
+        val from: Int
+        val to: Int
+        if (filterOpen) {
+            filterBox.visibility = View.VISIBLE
+            val wpx = ((filterBox.parent as? View)?.width ?: 0).let { if (it > 0) it else resources.displayMetrics.widthPixels }
+            filterBox.measure(View.MeasureSpec.makeMeasureSpec(wpx, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            from = if (filterBox.height > 0) filterBox.height else 0
+            to = filterBox.measuredHeight
+        } else {
+            from = filterBox.height
+            to = 0
+        }
+        filterAnim = android.animation.ValueAnimator.ofInt(from, to).apply {
+            duration = 220
+            interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+            addUpdateListener { lp.height = it.animatedValue as Int; filterBox.layoutParams = lp }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: android.animation.Animator) {
+                    if (filterOpen) { lp.height = ViewGroup.LayoutParams.WRAP_CONTENT; filterBox.layoutParams = lp }
+                    else filterBox.visibility = View.GONE
+                }
+            })
+            start()
+        }
+    }
+
+    /** 미리보기 전용 */
+    fun previewFilter(open: Boolean) { filterOpen = open; applyFilterOpen(false); buildChips() }
 
     /** 미리보기 전용 */
     fun previewDdays(l: List<Ev>) = buildDdays(l)
@@ -463,6 +530,8 @@ class MainActivity : Activity() {
     fun previewSet(ym: YearMonth, sel: LocalDate, list: List<Ev>, open: Boolean = true) {
         previewMode = true
         setPanel(open, false)
+        filterOpen = Store.appType(this).isNotEmpty() || Store.appFilter(this).isNotEmpty()
+        applyFilterOpen(false)
         this.ym = ym
         this.sel = sel
         events = list

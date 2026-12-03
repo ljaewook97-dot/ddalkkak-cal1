@@ -105,6 +105,31 @@ class WidgetConfigActivity : Activity() {
             }
         }
         rebuild()
+        // ── 달력 칸의 음력 표시 (작은 위젯에서는 끄는 편이 깔끔하다) ──
+        root.addView(TextView(this).apply {
+            text = "음력 표시"; textSize = 18f; paint.isFakeBoldText = true
+            setPadding(0, dp(16), 0, dp(8))
+        })
+        val lunarRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun lunarChips() {
+            lunarRow.removeAllViews()
+            val on = Store.widgetLunar(this, id)
+            for ((v, l) in listOf(true to "켜기", false to "끄기")) {
+                lunarRow.addView(TextView(this).apply {
+                    text = l; textSize = 13f; gravity = Gravity.CENTER
+                    setPadding(dp(16), dp(6), dp(16), dp(6))
+                    setTextColor(if (on == v) C.BG else C.TEXT)
+                    background = rounded(this@WidgetConfigActivity, if (on == v) C.ACCENT else C.SEL, 16)
+                    setOnClickListener {
+                        Store.setWidgetLunar(applicationContext, id, v)
+                        WidgetUpdater.render(applicationContext)
+                        lunarChips()
+                    }
+                }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(6) })
+            }
+        }
+        lunarChips()
+        root.addView(lunarRow)
         root.addView(android.widget.Button(this).apply {
             text = "완료"
             setOnClickListener { finish() }

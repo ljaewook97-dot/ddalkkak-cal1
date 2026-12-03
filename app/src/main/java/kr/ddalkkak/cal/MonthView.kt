@@ -45,12 +45,14 @@ class MonthView(ctx: Context) : View(ctx) {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
-    private val pChip = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10f * sd }
+    private val pChip = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10.5f * sd }
 
     private var showLunar = true
+    /** null 이면 앱 설정을 따르고, 값이 있으면(위젯) 그 값을 쓴다 */
+    var lunarOn: Boolean? = null
 
     fun set(ym: YearMonth, selected: LocalDate, events: List<Ev>) {
-        showLunar = Store.lunarOn(context)
+        showLunar = lunarOn ?: Store.lunarOn(context)
         this.ym = ym
         this.selected = selected
         val start = gridStart(ym)
@@ -128,6 +130,14 @@ class MonthView(ctx: Context) : View(ctx) {
                 val inMonth = YearMonth.from(date) == ym
                 val dim = if (inMonth) 255 else 90
 
+                if (date == today && date != selected) {
+                    // 오늘 칸은 포인트색으로 은은하게 칠해 한눈에 보이게
+                    rect.set(x + 2f * d, y + 3f * d, x + cw - 2f * d, y + ch - 2f * d)
+                    pFill.style = Paint.Style.FILL
+                    pFill.color = withAlpha(C.TODAY, 26)
+                    c.drawRoundRect(rect, 10f * d, 10f * d, pFill)
+                }
+
                 if (date == selected) {
                     rect.set(x + 2f * d, y + 3f * d, x + cw - 2f * d, y + ch - 2f * d)
                     pFill.style = Paint.Style.FILL
@@ -166,7 +176,7 @@ class MonthView(ctx: Context) : View(ctx) {
                 val fm = pNum.fontMetrics
                 c.drawText(num, cx, cyNum - (fm.ascent + fm.descent) / 2f, pNum)
 
-                if (showLunar) {
+                if (showLunar && cw > 36f * d) {
                     val lt = Holidays.lunarLabel(date)
                     val tsz0 = pChip.textSize
                     pChip.textSize = 6.5f * sd
@@ -192,7 +202,11 @@ class MonthView(ctx: Context) : View(ctx) {
                 val list = byDay[date] ?: continue
                 val avail = ch - 31f * d - off
                 val maxLines = (avail / lineH).toInt()
-                if (maxLines <= 0) continue
+                if (maxLines <= 0) {
+                    // 칸이 너무 낮으면 칩 대신 그 날의 그룹 색 점만
+                    drawDots(c, list, x + 6f * d, y + ch - 7f * d, dim)
+                    continue
+                }
                 val showN = if (list.size > maxLines) maxLines - 1 else list.size
                 var ty = y + 29f * d + off
                 for (k in 0 until showN) {
@@ -206,7 +220,7 @@ class MonthView(ctx: Context) : View(ctx) {
                         c.drawRoundRect(rect, 5f * d, 5f * d, pFill)
                         pChip.color = if (ev.done) withAlpha(C.SUB, dim) else withAlpha(C.CHIP_TEXT, dim)
                     } else {
-                        pFill.color = withAlpha(kc, if (ev.done) 22 else 48)
+                        pFill.color = withAlpha(kc, if (ev.done) 26 else 66)
                         if (!inMonth) pFill.alpha = (pFill.alpha * 0.55f).toInt()
                         c.drawRoundRect(rect, 4f * d, 4f * d, pFill)
                         rect.set(x + 3f * d, ty + 2f * d, x + 5.5f * d, ty + chipH - 2f * d)
@@ -222,11 +236,28 @@ class MonthView(ctx: Context) : View(ctx) {
                 }
                 pChip.isStrikeThruText = false
                 if (list.size > showN) {
-                    pChip.color = withAlpha(C.SUB, dim)
-                    c.drawText("+${list.size - showN}", x + 6f * d, ty + lineH * 0.72f, pChip)
+                    // 넘치는 일정은 "+N" 대신 그룹 색 점으로 (5개 넘으면 숫자를 덧붙임)
+                    val rest = list.subList(showN, list.size)
+                    val dotsEnd = drawDots(c, rest, x + 6f * d, ty + lineH * 0.5f, dim)
+                    if (rest.size > 5) {
+                        pChip.color = withAlpha(C.SUB, dim)
+                        c.drawText("+${rest.size}", dotsEnd + 2f * d, ty + lineH * 0.72f, pChip)
+                    }
                 }
             }
         }
+    }
+
+    /** 그룹 색 점을 최대 5개 그린다. 그린 끝의 x 를 돌려준다 */
+    private fun drawDots(c: Canvas, list: List<Ev>, x0: Float, cy: Float, dim: Int): Float {
+        var x = x0
+        pFill.style = Paint.Style.FILL
+        for (e in list.take(5)) {
+            pFill.color = withAlpha(kindColor(e.kind), if (e.done) 90 else dim)
+            c.drawCircle(x + 2.4f * d, cy, 2.4f * d, pFill)
+            x += 7f * d
+        }
+        return x
     }
 
     private fun cellAt(x: Float, y: Float): LocalDate? {

@@ -375,6 +375,9 @@ class PreviewTest {
         inst.runOnMainSync { act.previewSet(YearMonth.from(t), t, evs, false); act.previewDdays(dd) }
         shot("scr_calendar_big")
         inst.runOnMainSync { act.previewSet(YearMonth.from(t), t, evs, true) }
+        inst.runOnMainSync { act.previewFilter(true) }
+        shot("scr_filter_open")
+        inst.runOnMainSync { act.previewFilter(false) }
         inst.runOnMainSync { showUndo(act, "‘중간보고’ 삭제했어요") {} }
         shot("scr_undo")
         inst.runOnMainSync { showEditor(act, null, t) {} }
@@ -385,6 +388,15 @@ class PreviewTest {
         ) as SearchActivity
         inst.runOnMainSync { sa.show(evs.filter { it.kind == "프로젝트 A" }.reversed()) }
         shot("scr_search")
+        inst.runOnMainSync { sa.finish() }
+        Store.setTheme(ctx, "vivid")
+        val actV = inst.startActivitySync(
+            android.content.Intent(ctx, MainActivity::class.java).putExtra("preview", true)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as MainActivity
+        inst.runOnMainSync { actV.previewSet(YearMonth.from(t), t, evs, false); actV.previewDdays(dd) }
+        shot("scr_vivid")
+        Store.setTheme(ctx, "notion")
     }
 
     /** PC 딸깍용 음력 표: 한국식 음력(단기력)의 달 시작일을 2019-12 ~ 2061-01 범위로 내보낸다 */

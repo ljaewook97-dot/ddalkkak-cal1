@@ -675,12 +675,12 @@ fun showColorPicker(act: Activity, kind: String, onDone: () -> Unit) {
 /** 테마 선택 창: 고르면 바로 적용 */
 fun showThemePicker(act: Activity) {
     val cur = Store.theme(act)
-    val labels = Themes.ALL.map { it.label }.toTypedArray()
+    val pick = Themes.PICK
     val dlg = dialogBuilder(act)
         .setCustomTitle(titleView(act, "테마 선택"))
-        .setSingleChoiceItems(labels, Themes.ALL.indexOfFirst { it.key == cur }.coerceAtLeast(0)) { d, which ->
-            Store.setTheme(act, Themes.ALL[which].key)
-            Themes.apply(Themes.ALL[which])
+        .setSingleChoiceItems(pick.map { it.second }.toTypedArray(), pick.indexOfFirst { it.first == cur }.coerceAtLeast(0)) { d, which ->
+            Store.setTheme(act, pick[which].first)
+            Themes.apply(act)
             WidgetUpdater.render(act.applicationContext)
             d.dismiss()
             act.recreate()

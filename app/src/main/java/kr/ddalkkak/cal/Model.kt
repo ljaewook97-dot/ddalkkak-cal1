@@ -85,8 +85,20 @@ object Themes {
             "#ffffff", "#8e8e93", "#0a84ff", "#ff453a", "#0a84ff",
             "#ff453a", "#ffffff", true, "#ffffff",
             listOf("#30d158", "#ff9f0a", "#ff375f", "#ff453a", "#64d2ff", "#bf5af2", "#5e5ce6", "#ffd60a", "#ac8e68", "#32ade6", "#66d4cf", "#a2845e")
+        ),
+        ThemeDef(
+            "vivid", "선명 다크", "#14161b", "#1e2128", "#2a2e38", "#232731",
+            "#f1f3f7", "#9aa3b2", "#4da3ff", "#ff6b6b", "#5aa9ff",
+            "#ff5a5f", "#ffffff", true, "#0b0d12",
+            listOf("#34d399", "#fbbf24", "#f472b6", "#f87171", "#38bdf8", "#a78bfa", "#2dd4bf", "#facc15", "#fb923c", "#a3e635", "#60a5fa", "#e879f9")
         )
     )
+
+    /** 고르는 목록: 테마들 + 시스템 설정(밝게/어둡게)을 따라가는 자동 */
+    val PICK: List<Pair<String, String>> get() = ALL.map { it.key to it.label } + ("auto" to "시스템 따라가기 (밝게/어둡게 자동)")
+
+    private fun night(ctx: Context): Boolean =
+        (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
 
     fun byKey(k: String): ThemeDef = ALL.firstOrNull { it.key == k } ?: ALL[0]
 
@@ -99,7 +111,8 @@ object Themes {
     }
 
     fun apply(ctx: Context) {
-        apply(byKey(Store.theme(ctx)))
+        val k = Store.theme(ctx)
+        apply(if (k == "auto") byKey(if (night(ctx)) "notion" else "google") else byKey(k))
         Store.loadKindColors(ctx)
     }
 }
@@ -166,6 +179,8 @@ object Store {
         val a = JSONArray(); l.forEach { a.put(it.toJson()) }
         p(c).edit().putString("ddays", a.toString()).apply()
     }
+    fun widgetLunar(c: Context, id: Int): Boolean = p(c).getBoolean("wl_$id", true)
+    fun setWidgetLunar(c: Context, id: Int, v: Boolean) { p(c).edit().putBoolean("wl_$id", v).apply() }
     fun lunarOn(c: Context): Boolean = p(c).getBoolean("lunar", true)
     fun setLunarOn(c: Context, v: Boolean) { p(c).edit().putBoolean("lunar", v).apply() }
     fun ddayErr(c: Context): String = p(c).getString("dderr", "") ?: ""
