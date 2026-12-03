@@ -233,22 +233,73 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
     root.addView(pairRow(btnEnd, btnEndClear), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(4) })
     root.addView(pairRow(btnTime, btnTimeClear), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(4) })
 
+    val ADD = "＋ 새 그룹 추가…"
     val kinds = ArrayList<String>()
     kinds.add("(구분 없음)")
     kinds.addAll(Store.kinds(act))
     if (ev != null && ev.kind.isNotEmpty() && !kinds.contains(ev.kind)) kinds.add(ev.kind)
+    kinds.add(ADD)
     val spinner = Spinner(act)
     spinner.background = rounded(act, C.SEL, 14)
     spinner.setPadding(act.dp(10), act.dp(10), act.dp(10), act.dp(10))
     spinner.adapter = object : ArrayAdapter<String>(act, android.R.layout.simple_spinner_dropdown_item, kinds) {
         override fun getView(pos: Int, v: View?, parent: ViewGroup): View =
             (super.getView(pos, v, parent) as TextView).also {
-                it.setTextColor(if (pos == 0) C.SUB else kindColor(kinds[pos]))
+                it.setTextColor(if (pos == 0 || kinds[pos] == ADD) C.SUB else kindColor(kinds[pos]))
                 it.textSize = 14f
             }
     }
     val idx = if (ev == null || ev.kind.isEmpty()) 0 else kinds.indexOf(ev.kind).coerceAtLeast(0)
     spinner.setSelection(idx)
+    var lastSel = idx
+    spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+        override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) {
+            if (kinds[pos] != ADD) { lastSel = pos; return }
+            spinner.setSelection(lastSel)
+            val et = EditText(act).apply {
+                hint = "그룹 이름 (예: 새 프로젝트명)"
+                setSingleLine(true)
+                setTextColor(C.TEXT); setHintTextColor(C.SUB)
+                backgroundTintList = ColorStateList.valueOf(C.ACCENT)
+            }
+            val box = LinearLayout(act).apply { setPadding(act.dp(24), act.dp(8), act.dp(24), 0); addView(et) }
+            val d = dialogBuilder(act)
+                .setCustomTitle(titleView(act, "새 그룹 추가"))
+                .setView(box)
+                .setNegativeButton("취소", null)
+                .setPositiveButton("추가", null)
+                .create()
+            d.show()
+            styleDialog(act, d)
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { btn ->
+                val name = et.text.toString().trim()
+                if (name.isEmpty() || name == ADD || name == "(구분 없음)") { et.error = "이름을 입력하세요"; return@setOnClickListener }
+                val existing = kinds.indexOf(name)
+                if (existing > 0) { spinner.setSelection(existing); lastSel = existing; d.dismiss(); return@setOnClickListener }
+                btn.isEnabled = false
+                val app = act.applicationContext
+                Thread {
+                    var note = ""
+                    try {
+                        Notion.addKind(Store.token(app), Store.db(app), name)
+                    } catch (e: Exception) {
+                        note = "노션 목록 추가는 실패했어요. 일정을 저장할 때 함께 만들어져요"
+                    }
+                    act.runOnUiThread {
+                        kinds.add(kinds.size - 1, name)
+                        (spinner.adapter as ArrayAdapter<*>).notifyDataSetChanged()
+                        val ni = kinds.indexOf(name)
+                        spinner.setSelection(ni)
+                        lastSel = ni
+                        Store.saveKinds(app, kinds.filter { it != ADD && it != "(구분 없음)" })
+                        if (note.isNotEmpty()) Toast.makeText(act, note, Toast.LENGTH_LONG).show()
+                        d.dismiss()
+                    }
+                }.start()
+            }
+        }
+        override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+    }
     root.addView(spinner, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(8) })
 
     val cbDone = CheckBox(act).apply {
@@ -278,7 +329,7 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
             etTitle.error = "제목을 입력하세요"
             return@setOnClickListener
         }
-        val kind = if (spinner.selectedItemPosition <= 0) "" else kinds[spinner.selectedItemPosition]
+        val kind = if (spinner.selectedItemPosition <= 0 || kinds[spinner.selectedItemPosition] == ADD) "" else kinds[spinner.selectedItemPosition]
         val startStr = if (time.isEmpty()) start.toString() else "${start}T$time:00${offsetOf(start, time)}"
         val endStr = if (time.isNotEmpty()) "" else (end?.toString() ?: "")
         val done = cbDone.isChecked

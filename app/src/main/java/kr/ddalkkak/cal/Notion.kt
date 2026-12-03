@@ -142,6 +142,21 @@ object Notion {
         call(token, "PATCH", "/pages/${dbPath(id)}", JSONObject().put("archived", true))
     }
 
+    /** 구분(그룹) 목록에 새 항목을 추가한다. 기존 항목은 id·색을 그대로 보내 유지한다 */
+    fun addKind(token: String, db: String, name: String) {
+        val res = call(token, "GET", "/databases/${dbPath(db)}")
+        val cur = res.optJSONObject("properties")?.optJSONObject(P_KIND)?.optJSONObject("select")?.optJSONArray("options") ?: JSONArray()
+        val all = JSONArray()
+        for (i in 0 until cur.length()) {
+            val o = cur.getJSONObject(i)
+            if (o.optString("name") == name) return
+            all.put(JSONObject().put("id", o.optString("id")).put("name", o.optString("name")).put("color", o.optString("color", "default")))
+        }
+        all.put(JSONObject().put("name", name))
+        val body = JSONObject().put("properties", JSONObject().put(P_KIND, JSONObject().put("select", JSONObject().put("options", all))))
+        call(token, "PATCH", "/databases/${dbPath(db)}", body)
+    }
+
     fun fetchKinds(token: String, db: String): List<String> {
         val res = call(token, "GET", "/databases/${dbPath(db)}")
         val opts = res.optJSONObject("properties")?.optJSONObject(P_KIND)?.optJSONObject("select")?.optJSONArray("options")
