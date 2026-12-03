@@ -19,6 +19,19 @@ object Holidays {
     fun year(y: Int): Map<LocalDate, String> = cache.getOrPut(y) { compute(y) }
 
     /** 음력 m월 day일(평달)을 양력으로. 윤달이 끼어도 월 번호가 틀어지지 않게 하루씩 훑으며 센다. */
+    /** 양력 날짜의 음력 (음력 연도, 월, 일). 윤달이면 월은 같은 번호의 평달로 본다 */
+    fun lunarOf(date: LocalDate): Triple<Int, Int, Int> {
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Seoul"), android.icu.util.ULocale("ko_KR@calendar=dangi"))
+        cal.timeInMillis = date.atTime(12, 0).atZone(ZoneId.of("Asia/Seoul")).toInstant().toEpochMilli()
+        val m = cal.get(Calendar.MONTH) + 1
+        val ly = if (m >= 11 && date.monthValue <= 2) date.year - 1 else date.year
+        return Triple(ly, m, cal.get(Calendar.DAY_OF_MONTH))
+    }
+
+    /** 음력 ly년 m월 day일을 양력으로. 그 달에 30일이 없으면 29일로 */
+    fun solarOfLunar(ly: Int, m: Int, day: Int): LocalDate =
+        try { lunar(ly, m, day) } catch (e: IllegalStateException) { lunar(ly, m, day - 1) }
+
     private fun lunar(y: Int, m: Int, day: Int): LocalDate {
         val zone = ZoneId.of("Asia/Seoul")
         // 한국 음력(단기력): 중국 음력은 시간대가 달라 합삭이 자정 근처면 하루 어긋난다 (예: 2023 석가탄신일)

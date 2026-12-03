@@ -427,12 +427,12 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
     // ── 반복 (새 일정만) · D-day ──
     var repKind = 0          // 0 없음, 1 매일, 2 매주, 3 2주마다, 4 매월
     var repCount = 4
-    val repNames = arrayOf("반복 안 함", "매일", "매주", "2주마다", "매월")
+    val repNames = arrayOf("반복 안 함", "매일", "매주", "2주마다", "매월", "매년 (양력)", "매년 (음력)")
     var ddayOn = ev?.dday ?: false
     if (ev == null) {
         val rRep = edRow("반복").also { it.clear.visibility = View.GONE; it.view.background = rounded(act, C.SEL, 16) }
         fun repRefresh() {
-            rRep.value.text = if (repKind == 0) "안 함" else "${repNames[repKind]} · ${repCount}번"
+            rRep.value.text = if (repKind == 0) "안 함" else "${repNames[repKind]} · ${repCount}${if (repKind >= 5) "년" else "번"}"
             rRep.value.setTextColor(if (repKind == 0) C.SUB else C.ACCENT)
         }
         rRep.view.setOnClickListener {
@@ -440,9 +440,10 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
                 .setItems(repNames) { _, w ->
                     repKind = w; repRefresh()
                     if (w != 0) {
-                        val counts = intArrayOf(2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 26, 52)
+                        val yearly = w >= 5
+                        val counts = if (yearly) intArrayOf(2, 3, 5, 10, 15, 20) else intArrayOf(2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 26, 52)
                         val d2 = dialogBuilder(act).setCustomTitle(titleView(act, "몇 번 만들까요?"))
-                            .setItems(counts.map { "${it}번 (처음 일정 포함)" }.toTypedArray()) { _, i -> repCount = counts[i]; repRefresh() }
+                            .setItems(counts.map { if (yearly) "${it}년 동안 (올해 포함)" else "${it}번 (처음 일정 포함)" }.toTypedArray()) { _, i -> repCount = counts[i]; repRefresh() }
                             .create()
                         d2.show(); styleDialog(act, d2)
                     }
@@ -516,7 +517,9 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
                 if (ev == null) {
                     val n = if (repKind == 0) 1 else repCount
                     for (i in 0 until n) {
-                        val sd = when (repKind) { 1 -> start.plusDays(i.toLong()); 2 -> start.plusWeeks(i.toLong()); 3 -> start.plusWeeks(2L * i); 4 -> start.plusMonths(i.toLong()); else -> start }
+                        val sd = when (repKind) { 1 -> start.plusDays(i.toLong()); 2 -> start.plusWeeks(i.toLong()); 3 -> start.plusWeeks(2L * i); 4 -> start.plusMonths(i.toLong()); 5 -> start.plusYears(i.toLong())
+                            6 -> { val (ly, lm, ld) = Holidays.lunarOf(start); if (i == 0) start else Holidays.solarOfLunar(ly + i, lm, ld) }
+                            else -> start }
                         val sStr = if (time.isEmpty()) sd.toString() else "${sd}T$time:00${offsetOf(sd, time)}"
                         val eStr = if (time.isNotEmpty() || endSnap == null) "" else sd.plusDays(java.time.temporal.ChronoUnit.DAYS.between(start, endSnap)).toString()
                         Notion.create(Store.token(app), Store.db(app), title, sStr, eStr, kind, typeArg, ddArg)
