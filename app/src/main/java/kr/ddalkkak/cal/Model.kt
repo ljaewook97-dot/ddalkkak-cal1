@@ -165,7 +165,7 @@ object Themes {
             "minimal" -> { C.CHIP_SOLID = false; C.CHIP_MINIMAL = true }
             else -> C.CHIP_MINIMAL = false
         }
-        PALETTES.firstOrNull { it.first == Store.labelPalette(ctx) }?.second?.takeIf { it.isNotEmpty() }?.let { pal ->
+        PALETTES.firstOrNull { it.first == Store.labelPalette(ctx) }?.third?.takeIf { it.isNotEmpty() }?.let { pal ->
             C.palette = IntArray(pal.size) { Color.parseColor(pal[it]) }
         }
         val ac = Store.accentPick(ctx)
