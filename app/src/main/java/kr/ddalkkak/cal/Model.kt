@@ -166,6 +166,8 @@ object Store {
         val a = JSONArray(); l.forEach { a.put(it.toJson()) }
         p(c).edit().putString("ddays", a.toString()).apply()
     }
+    fun lunarOn(c: Context): Boolean = p(c).getBoolean("lunar", true)
+    fun setLunarOn(c: Context, v: Boolean) { p(c).edit().putBoolean("lunar", v).apply() }
     fun ddayErr(c: Context): String = p(c).getString("dderr", "") ?: ""
     fun setDdayErr(c: Context, s: String) { p(c).edit().putString("dderr", s).apply() }
     fun ddayOk(c: Context): Boolean = p(c).getBoolean("ddayok", false)

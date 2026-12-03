@@ -46,7 +46,10 @@ class MonthView(ctx: Context) : View(ctx) {
     }
     private val pChip = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10f * sd }
 
+    private var showLunar = true
+
     fun set(ym: YearMonth, selected: LocalDate, events: List<Ev>) {
+        showLunar = Store.lunarOn(context)
         this.ym = ym
         this.selected = selected
         val start = gridStart(ym)
@@ -161,6 +164,17 @@ class MonthView(ctx: Context) : View(ctx) {
                 }
                 val fm = pNum.fontMetrics
                 c.drawText(num, cx, cyNum - (fm.ascent + fm.descent) / 2f, pNum)
+
+                if (showLunar) {
+                    val lt = Holidays.lunarLabel(date)
+                    val tsz0 = pChip.textSize
+                    pChip.textSize = 7.5f * sd
+                    pChip.textAlign = Paint.Align.RIGHT
+                    pChip.color = withAlpha(if (lt.endsWith("월")) C.ACCENT else C.SUB, if (inMonth) 200 else 90)
+                    c.drawText(lt, x + cw - 3f * d, y + 11f * d, pChip)
+                    pChip.textAlign = Paint.Align.LEFT
+                    pChip.textSize = tsz0
+                }
 
                 if (hol != null) {
                     pChip.color = withAlpha(C.RED, if (inMonth) 230 else 110)

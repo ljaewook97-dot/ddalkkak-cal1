@@ -18,6 +18,14 @@ object Holidays {
     @Synchronized
     fun year(y: Int): Map<LocalDate, String> = cache.getOrPut(y) { compute(y) }
 
+    private val lunarCache = HashMap<LocalDate, String>()
+
+    /** 칸에 작게 적을 음력 표시: 평일은 일(日), 초하루는 "m월" */
+    fun lunarLabel(date: LocalDate): String = lunarCache.getOrPut(date) {
+        val (_, m, d) = lunarOf(date)
+        if (d == 1) "${m}월" else d.toString()
+    }
+
     /** 음력 m월 day일(평달)을 양력으로. 윤달이 끼어도 월 번호가 틀어지지 않게 하루씩 훑으며 센다. */
     /** 양력 날짜의 음력 (음력 연도, 월, 일). 윤달이면 월은 같은 번호의 평달로 본다 */
     fun lunarOf(date: LocalDate): Triple<Int, Int, Int> {

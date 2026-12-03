@@ -246,10 +246,14 @@ class MainActivity : Activity() {
     }
 
     fun openMenu() {
-        val items = arrayOf("테마 선택", "노션 연동 설정")
+        val items = arrayOf("테마 선택", "노션 연동 설정", if (Store.lunarOn(this)) "음력 표시 끄기" else "음력 표시 켜기")
         val d = android.app.AlertDialog.Builder(this, if (C.LIGHT) android.R.style.Theme_Material_Light_Dialog_Alert else android.R.style.Theme_Material_Dialog_Alert)
             .setItems(items) { _, which ->
-                if (which == 0) showThemePicker(this) else showSettings(this) { load() }
+                when (which) {
+                    0 -> showThemePicker(this)
+                    1 -> showSettings(this) { load() }
+                    else -> { Store.setLunarOn(this, !Store.lunarOn(this)); render(); WidgetUpdater.render(applicationContext) }
+                }
             }.create()
         d.show()
         d.window?.setBackgroundDrawable(rounded(this, C.CARD, 24))
