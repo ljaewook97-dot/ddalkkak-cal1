@@ -486,6 +486,55 @@ class PreviewTest {
         Themes.apply(ctx)
     }
 
+    /** 라벨 스타일/색/포인트 색 + 밝은 테마 투명 위젯 가독성 */
+    @Test
+    fun makeStyleScreens() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val t = java.time.LocalDate.now()
+        fun e(id: String, title: String, plus: Long, k: String, time: String = "") =
+            Ev(id, title, if (time.isEmpty()) t.plusDays(plus).toString() else "${t.plusDays(plus)}T$time:00+09:00", "", false, k, "", false)
+        Store.saveKinds(ctx, listOf("프로젝트 A", "프로젝트 B", "업무", "운동", "가족"))
+        val evs = listOf(e("a1", "(A) 도면 수정", 0, "프로젝트 A", "10:00"), e("a2", "결재 요청 및 검토", 0, "업무"),
+            e("a3", "(B) 참여기관 협의", 1, "프로젝트 B", "14:00"), e("a4", "러닝 5km", 2, "운동"), e("a6", "부모님 댁", 5, "가족"),
+            e("a7", "(B) 제안서 제출", 9, "프로젝트 B"), e("a8", "(A) 준공 협의", 11, "프로젝트 A"))
+        for (ym in listOf(YearMonth.from(t), YearMonth.from(t.plusMonths(1)))) Store.saveCache(ctx, ym, evs)
+        Store.setTheme(ctx, "google")
+        Store.setChipStyle(ctx, "minimal"); Store.setLabelPalette(ctx, "pastel"); Store.setAccentPick(ctx, "#ec5a8c")
+        Themes.apply(ctx)
+        val a = inst.startActivitySync(
+            android.content.Intent(ctx, MainActivity::class.java).putExtra("preview", true)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as MainActivity
+        inst.runOnMainSync { a.previewSet(YearMonth.from(t), t, evs, false) }
+        shot("s_minimal_pastel_pink")
+        inst.runOnMainSync { a.openMenu() }
+        shot("s_menu")
+        inst.runOnMainSync { a.finish() }
+        Store.setChipStyle(ctx, "solid"); Store.setLabelPalette(ctx, "theme"); Store.setAccentPick(ctx, "theme")
+        Themes.apply(ctx)
+        val b = inst.startActivitySync(
+            android.content.Intent(ctx, MainActivity::class.java).putExtra("preview", true)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as MainActivity
+        inst.runOnMainSync { b.previewSet(YearMonth.from(t), t, evs, false) }
+        shot("s_solid_google")
+        inst.runOnMainSync { b.finish() }
+        // 밝은 테마 + 투명(10%) 위젯: 자동 글자색(밝은 글자) 확인
+        Store.setChipStyle(ctx, "theme")
+        Store.setWidgetOpacity(ctx, 1, 10); Store.setWidgetText(ctx, 1, "auto")
+        inst.runOnMainSync {
+            applyWidgetColors(ctx, 1)
+            val ym = YearMonth.now()
+            val rv = WidgetUpdater.buildViews(ctx, ym, evs, false, 340, 420, 1, 10)
+            val parent = FrameLayout(ctx)
+            parent.addView(rv.apply(ctx, parent), FrameLayout.LayoutParams(-1, -1))
+            save(parent, 340, 420, "s_widget_light_clear", true)
+            Themes.apply(ctx)
+        }
+        Store.setTheme(ctx, "notion"); Store.setWidgetOpacity(ctx, 1, 85)
+        Themes.apply(ctx)
+    }
+
     /** PC 딸깍용 음력 표: 한국식 음력(단기력)의 달 시작일을 2019-12 ~ 2061-01 범위로 내보낸다 */
     @Test
     fun dumpLunarTable() {
