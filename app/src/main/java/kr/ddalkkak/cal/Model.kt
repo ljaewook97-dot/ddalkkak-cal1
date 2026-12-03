@@ -122,6 +122,29 @@ object Store {
     fun theme(c: Context): String = p(c).getString("theme", "notion") ?: "notion"
     fun setTheme(c: Context, k: String) { p(c).edit().putString("theme", k).apply() }
 
+    /** 날짜별로 사용자가 직접 정한 일정 순서(일정 id 목록). 이 폰에만 저장된다 */
+    fun order(c: Context, date: LocalDate): List<String> {
+        val s = p(c).getString("ord_$date", null) ?: return emptyList()
+        return try {
+            val a = JSONArray(s)
+            (0 until a.length()).map { a.getString(it) }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun setOrder(c: Context, date: LocalDate, ids: List<String>) {
+        val a = JSONArray()
+        ids.forEach { a.put(it) }
+        val ed = p(c).edit().putString("ord_$date", a.toString())
+        // 석 달 넘은 순서 정보는 정리
+        val old = LocalDate.now().minusDays(90)
+        for (k in p(c).all.keys) {
+            if (k.startsWith("ord_") && try { LocalDate.parse(k.substring(4)).isBefore(old) } catch (e: Exception) { false }) ed.remove(k)
+        }
+        ed.apply()
+    }
+
     fun token(c: Context): String = p(c).getString("token", "") ?: ""
     fun rawDb(c: Context): String = p(c).getString("db", "") ?: ""
     fun db(c: Context): String = rawDb(c)
@@ -187,4 +210,24 @@ object Store {
         l.forEach { a.put(it) }
         p(c).edit().putString("kinds", a.toString()).apply()
     }
+}
+
+/**
+ * 같은 날짜 안의 정렬 기준:
+ * 1) 완료하지 않은 일정 먼저(완료한 일정은 맨 아래)
+ * 2) 직접 정한 순서(위로/아래로 옮긴 것)
+ * 3) 시간 없는 일정(종일) → 시간 빠른 순
+ * 4) 그룹 이름순 → 제목순
+ */
+fun sortDay(ctx: Context, date: LocalDate, list: List<Ev>): List<Ev> {
+    val manual = Store.order(ctx, date)
+    return list.sortedWith(
+        compareBy<Ev>(
+            { it.done },
+            { val i = manual.indexOf(it.id); if (i < 0) Int.MAX_VALUE else i },
+            { it.time },
+            { it.kind },
+            { it.title }
+        )
+    )
 }

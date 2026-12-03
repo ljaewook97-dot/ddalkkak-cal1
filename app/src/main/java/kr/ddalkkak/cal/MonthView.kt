@@ -53,7 +53,7 @@ class MonthView(ctx: Context) : View(ctx) {
         val map = HashMap<LocalDate, List<Ev>>()
         for (i in 0 until 42) {
             val day = start.plusDays(i.toLong())
-            val l = events.filter { it.covers(day) }.sortedWith(compareBy<Ev>({ it.done }, { it.time }))
+            val l = sortDay(context, day, events.filter { it.covers(day) })
             if (l.isNotEmpty()) map[day] = l
         }
         byDay = map

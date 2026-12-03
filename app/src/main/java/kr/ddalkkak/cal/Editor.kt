@@ -60,7 +60,7 @@ private fun styleDialog(act: Activity, dlg: AlertDialog) {
 /** 선택한 날짜의 일정 목록(체크박스 · 눌러서 수정)을 box 안에 채운다 */
 fun buildDayRows(act: Activity, box: LinearLayout, date: LocalDate, all: List<Ev>, onChanged: () -> Unit) {
     box.removeAllViews()
-    val list = all.filter { it.covers(date) }.sortedWith(compareBy<Ev>({ it.done }, { it.time }))
+    val list = sortDay(act, date, all.filter { it.covers(date) })
     if (list.isEmpty()) {
         val tv = TextView(act).apply {
             text = "일정이 없습니다"
@@ -129,7 +129,7 @@ fun buildDayRows(act: Activity, box: LinearLayout, date: LocalDate, all: List<Ev
             }, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = act.dp(8) })
         }
         row.setOnClickListener { showEditor(act, ev, date, onChanged) }
-        row.setOnLongClickListener { showEventMenu(act, ev, onChanged); true }
+        row.setOnLongClickListener { showEventMenu(act, ev, date, list, onChanged); true }
         box.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
         if (idx < list.size - 1) {
             box.addView(View(act).apply { setBackgroundColor(C.LINE) }, LinearLayout.LayoutParams(MATCH, 1))
@@ -463,8 +463,8 @@ fun moveOrCopy(act: Activity, ev: Ev, delta: Long, copy: Boolean, onDone: () -> 
 }
 
 /** 일정을 꾹 눌렀을 때: 복사 · 날짜 이동 · 삭제 */
-fun showEventMenu(act: Activity, ev: Ev, onChanged: () -> Unit) {
-    val items = arrayOf("복사 (다른 날짜로)", "날짜 이동", "삭제")
+fun showEventMenu(act: Activity, ev: Ev, date: LocalDate, siblings: List<Ev>, onChanged: () -> Unit) {
+    val items = arrayOf("복사 (다른 날짜로)", "날짜 이동", "위로 올리기", "아래로 내리기", "삭제")
     val dlg = dialogBuilder(act)
         .setCustomTitle(titleView(act, stripPrefix(ev.title)))
         .setItems(items) { _, which ->
@@ -475,6 +475,20 @@ fun showEventMenu(act: Activity, ev: Ev, onChanged: () -> Unit) {
                         val picked = LocalDate.of(y, m + 1, day)
                         moveOrCopy(act, ev, java.time.temporal.ChronoUnit.DAYS.between(d, picked), which == 0, onChanged)
                     }, d.year, d.monthValue - 1, d.dayOfMonth).show()
+                }
+                2, 3 -> {
+                    // 같은 완료 상태끼리만 자리를 바꾼다
+                    val idx = siblings.indexOfFirst { it.id == ev.id }
+                    val j = if (which == 2) idx - 1 else idx + 1
+                    if (idx < 0 || j < 0 || j >= siblings.size || siblings[j].done != ev.done) {
+                        Toast.makeText(act, if (which == 2) "맨 위예요" else "맨 아래예요", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val ids = siblings.map { it.id }.toMutableList()
+                        java.util.Collections.swap(ids, idx, j)
+                        Store.setOrder(act, date, ids)
+                        WidgetUpdater.render(act.applicationContext)
+                        onChanged()
+                    }
                 }
                 else -> {
                     val c = dialogBuilder(act)
