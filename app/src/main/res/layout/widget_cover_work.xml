@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent">
+  <ImageView android:id="@+id/ck_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:src="@drawable/widget_bg_shape"/>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="14dp">
+    <LinearLayout android:id="@+id/ck_top" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+      <TextView android:id="@+id/ck_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="퇴근까지" android:textSize="14sp" android:textColor="#8b97ad"/>
+      <Chronometer android:id="@+id/ck_timer" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="40sp" android:textStyle="bold" android:textColor="#e8edf5"/>
+      <TextView android:id="@+id/ck_big" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="32sp" android:textStyle="bold" android:textColor="#e8edf5" android:visibility="gone"/>
+      <TextView android:id="@+id/ck_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="#8b97ad"/>
+      <ProgressBar android:id="@+id/ck_bar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="6dp" android:max="1000" android:progress="400"/>
+    </LinearLayout>
+    <TextView android:id="@+id/ck_head" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:textSize="15sp" android:textStyle="bold" android:textColor="#6aa7ff"/>
+    <ListView android:id="@+id/ck_list" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:divider="@null" android:dividerHeight="0dp" android:scrollbars="vertical" android:layout_marginTop="4dp"/>
+    <TextView android:id="@+id/ck_empty" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:padding="10dp" android:textSize="15sp" android:textColor="#8b97ad" android:visibility="gone"/>
+  </LinearLayout>
+</FrameLayout>

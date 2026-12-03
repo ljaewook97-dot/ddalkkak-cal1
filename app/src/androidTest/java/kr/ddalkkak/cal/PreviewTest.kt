@@ -100,6 +100,20 @@ class PreviewTest {
             pW.addView(vW, FrameLayout.LayoutParams(-1, -1))
             save(pW, 339, 352, nm)
         }
+        for ((nm, hh) in listOf("widget_cover_work" to 14, "widget_cover_work_after" to 17)) {
+            val rvK = CoverWorkWidget.build(ctx, java.time.LocalDate.now().atTime(hh, 12), 85, false)
+            val pK = FrameLayout(ctx)
+            val vK = rvK.apply(ctx, pK)
+            val lstK = vK.findViewById<android.widget.ListView>(R.id.ck_list)
+            val hK = lstK.parent as android.view.ViewGroup
+            val iK = hK.indexOfChild(lstK); hK.removeView(lstK)
+            val llK = android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.VERTICAL }
+            val kItems = CoverWorkWidget.workItems(ctx).second
+            for (k in kItems.indices) llK.addView(CoverWeekWidget.listRow(ctx, kItems, k).apply(ctx, llK))
+            hK.addView(llK, iK, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
+            pK.addView(vK, FrameLayout.LayoutParams(-1, -1))
+            save(pK, 339, 352, nm)
+        }
         for ((nm, hh, mm, w, h) in listOf(listOf("widget_leave", 14, 12, 220, 150), listOf("widget_leave_small", 14, 12, 180, 110), listOf("widget_leave_after", 17, 30, 220, 150))) {
             val rvL = LeaveWidget.build(ctx, java.time.LocalDate.now().atTime(hh as Int, mm as Int), 85, false, h as Int)
             val pL = FrameLayout(ctx)

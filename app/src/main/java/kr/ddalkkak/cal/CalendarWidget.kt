@@ -154,7 +154,7 @@ object WidgetUpdater {
 
     fun render(ctx: Context) {
         renderMonth(ctx)
-        try { renderAgenda(ctx); renderDday(ctx); LeaveWidget.render(ctx); CoverWeekWidget.render(ctx) } catch (e: Exception) { /* 보조 위젯 실패가 월 위젯을 막지 않게 */ }
+        try { renderAgenda(ctx); renderDday(ctx); LeaveWidget.render(ctx); CoverWeekWidget.render(ctx); CoverWorkWidget.render(ctx) } catch (e: Exception) { /* 보조 위젯 실패가 월 위젯을 막지 않게 */ }
     }
 
     private fun renderMonth(ctx: Context) {
