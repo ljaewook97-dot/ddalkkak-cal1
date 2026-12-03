@@ -20,6 +20,7 @@ class MonthView(ctx: Context) : View(ctx) {
     var onSelect: ((LocalDate) -> Unit)? = null
     var onSwipe: ((Int) -> Unit)? = null
     var onMove: ((Ev, LocalDate, LocalDate) -> Unit)? = null
+    var onLongDay: ((LocalDate) -> Unit)? = null
 
     private var hover: LocalDate? = null
     private var dragEv: Ev? = null
@@ -300,7 +301,13 @@ class MonthView(ctx: Context) : View(ctx) {
 
         override fun onLongPress(e: MotionEvent) {
             val date = cellAt(e.x, e.y) ?: return
-            val ev = chipAt(e.x, e.y, date) ?: return
+            val ev = chipAt(e.x, e.y, date)
+            if (ev == null) {
+                // 일정이 없는 자리를 길게 누르면 그 날짜로 새 일정
+                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                onLongDay?.invoke(date)
+                return
+            }
             startDrag(ev, date)
         }
 

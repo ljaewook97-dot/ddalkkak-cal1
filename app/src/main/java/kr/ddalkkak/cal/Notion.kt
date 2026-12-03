@@ -150,6 +150,11 @@ object Notion {
         call(token, "PATCH", "/pages/${dbPath(id)}", JSONObject().put("archived", true))
     }
 
+    /** 휴지통으로 보낸 일정을 되살린다 */
+    fun restore(token: String, id: String) {
+        call(token, "PATCH", "/pages/${dbPath(id)}", JSONObject().put("archived", false))
+    }
+
     /** 구분(그룹) 목록에 새 항목을 추가한다. 기존 항목은 id·색을 그대로 보내 유지한다 */
     fun addKind(token: String, db: String, name: String) {
         val res = call(token, "GET", "/databases/${dbPath(db)}")

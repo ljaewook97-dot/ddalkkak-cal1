@@ -6,7 +6,8 @@ adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell am instrument -w -e class kr.ddalkkak.cal.PreviewTest kr.ddalkkak.cal.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/instrument.txt
 grep -q "^OK (" /tmp/instrument.txt
 mkdir -p out
-for n in widget_tall widget_small widget_op40_bright widget_op0_bright month screen_main screen_edit screen_settings theme_notion_app theme_notion_widget theme_google_app theme_google_widget theme_ios_app theme_ios_widget scr_google_menu scr_google_edit scr_ios_edit scr_notion_menu scr_holiday_all scr_holiday_filter widget_holiday scr_type_personal scr_type_work scr_editor_new scr_editor_personal scr_widget_config scr_group_menu scr_color_picker widget_agenda widget_dday scr_dday_main scr_editor_repeat scr_search scr_calendar_big; do
+for n in widget_tall widget_small widget_op40_bright widget_op0_bright month screen_main screen_edit screen_settings theme_notion_app theme_notion_widget theme_google_app theme_google_widget theme_ios_app theme_ios_widget scr_google_menu scr_google_edit scr_ios_edit scr_notion_menu scr_holiday_all scr_holiday_filter widget_holiday scr_type_personal scr_type_work scr_editor_new scr_editor_personal scr_widget_config scr_group_menu scr_color_picker widget_agenda widget_dday scr_dday_main scr_editor_repeat scr_search scr_calendar_big scr_undo; do
   adb exec-out run-as kr.ddalkkak.cal cat files/$n.png > out/$n.png
 done
+adb exec-out run-as kr.ddalkkak.cal cat files/lunar_table.txt > out/lunar_table.txt
 ls -l out

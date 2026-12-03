@@ -46,6 +46,48 @@ private fun titleView(act: Activity, text: String) = TextView(act).apply {
     setPadding(act.dp(24), act.dp(22), act.dp(24), act.dp(4))
 }
 
+/** 화면 아래에 "삭제했어요 · 되돌리기" 막대를 잠깐 띄운다 */
+fun showUndo(act: Activity, msg: String, onUndo: () -> Unit) {
+    val host = act.findViewById<ViewGroup>(android.R.id.content) as? android.widget.FrameLayout ?: return
+    host.findViewWithTag<View>("undo_bar")?.let { host.removeView(it) }
+    val bar = LinearLayout(act).apply {
+        tag = "undo_bar"
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        background = rounded(act, C.SEL, 16)
+        elevation = act.dp(10).toFloat()
+        setPadding(act.dp(18), act.dp(12), act.dp(8), act.dp(12))
+        alpha = 0f
+    }
+    bar.addView(TextView(act).apply { text = msg; textSize = 14f; setTextColor(C.TEXT) }, LinearLayout.LayoutParams(0, WRAP, 1f))
+    val undo = TextView(act).apply {
+        text = "되돌리기"; textSize = 14f; paint.isFakeBoldText = true; setTextColor(C.ACCENT)
+        setPadding(act.dp(14), act.dp(6), act.dp(14), act.dp(6))
+    }
+    bar.addView(undo)
+    host.addView(bar, android.widget.FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply {
+        leftMargin = act.dp(14); rightMargin = act.dp(14); bottomMargin = act.dp(88)
+    })
+    fun hide() { bar.animate().alpha(0f).setDuration(200).withEndAction { host.removeView(bar) }.start() }
+    undo.setOnClickListener { undo.isEnabled = false; hide(); onUndo() }
+    bar.animate().alpha(1f).setDuration(180).start()
+    bar.postDelayed({ if (bar.parent != null) hide() }, 6000)
+}
+
+private fun undoDelete(act: Activity, ev: Ev, onChanged: () -> Unit) {
+    val app = act.applicationContext
+    showUndo(act, "‘${stripPrefix(ev.title)}’ 삭제했어요") {
+        Thread {
+            try {
+                Notion.restore(Store.token(app), ev.id)
+                act.runOnUiThread { Toast.makeText(act, "되돌렸어요", Toast.LENGTH_SHORT).show(); onChanged() }
+            } catch (x: Exception) {
+                act.runOnUiThread { Toast.makeText(act, x.message ?: "되돌리지 못했어요 (노션 휴지통에서 복구하세요)", Toast.LENGTH_LONG).show() }
+            }
+        }.start()
+    }
+}
+
 /** 어두운 둥근 카드 + 포인트색 버튼으로 다이얼로그를 꾸민다 */
 private fun styleDialog(act: Activity, dlg: AlertDialog) {
     dlg.window?.setBackgroundDrawable(rounded(act, C.CARD, 24))
@@ -554,6 +596,7 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
                             act.runOnUiThread {
                                 dlg.dismiss()
                                 onSaved()
+                                undoDelete(act, ev, onSaved)
                             }
                         } catch (e: Exception) {
                             act.runOnUiThread {
@@ -765,7 +808,7 @@ fun showEventMenu(act: Activity, ev: Ev, date: LocalDate, siblings: List<Ev>, on
                             Thread {
                                 try {
                                     Notion.archive(Store.token(app), ev.id)
-                                    act.runOnUiThread { onChanged() }
+                                    act.runOnUiThread { onChanged(); undoDelete(act, ev, onChanged) }
                                 } catch (e: Exception) {
                                     act.runOnUiThread { Toast.makeText(act, e.message ?: "삭제 실패", Toast.LENGTH_LONG).show() }
                                 }

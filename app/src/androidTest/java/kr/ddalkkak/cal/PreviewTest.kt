@@ -375,6 +375,8 @@ class PreviewTest {
         inst.runOnMainSync { act.previewSet(YearMonth.from(t), t, evs, false); act.previewDdays(dd) }
         shot("scr_calendar_big")
         inst.runOnMainSync { act.previewSet(YearMonth.from(t), t, evs, true) }
+        inst.runOnMainSync { showUndo(act, "‘중간보고’ 삭제했어요") {} }
+        shot("scr_undo")
         inst.runOnMainSync { showEditor(act, null, t) {} }
         shot("scr_editor_repeat")
         inst.runOnMainSync { act.finish() }
@@ -383,5 +385,24 @@ class PreviewTest {
         ) as SearchActivity
         inst.runOnMainSync { sa.show(evs.filter { it.kind == "프로젝트 A" }.reversed()) }
         shot("scr_search")
+    }
+
+    /** PC 딸깍용 음력 표: 한국식 음력(단기력)의 달 시작일을 2019-12 ~ 2061-01 범위로 내보낸다 */
+    @Test
+    fun dumpLunarTable() {
+        val zone = java.time.ZoneId.of("Asia/Seoul")
+        val cal = android.icu.util.Calendar.getInstance(android.icu.util.TimeZone.getTimeZone("Asia/Seoul"), android.icu.util.ULocale("ko_KR@calendar=dangi"))
+        var d = java.time.LocalDate.of(2019, 12, 1)
+        val end = java.time.LocalDate.of(2061, 1, 1)
+        val sb = StringBuilder()
+        while (d.isBefore(end)) {
+            cal.timeInMillis = d.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+            if (cal.get(android.icu.util.Calendar.DAY_OF_MONTH) == 1) {
+                sb.append(d).append(' ').append(cal.get(android.icu.util.Calendar.MONTH) + 1).append(' ')
+                    .append(if (cal.get(android.icu.util.Calendar.IS_LEAP_MONTH) == 1) 1 else 0).append('\n')
+            }
+            d = d.plusDays(1)
+        }
+        File(ctx.filesDir, "lunar_table.txt").writeText(sb.toString())
     }
 }

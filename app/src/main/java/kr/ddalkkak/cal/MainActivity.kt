@@ -218,6 +218,11 @@ class MainActivity : Activity() {
             }
         }
         monthView.onSwipe = { dir -> moveMonth(dir) }
+        monthView.onLongDay = { d ->
+            sel = d
+            if (YearMonth.from(d) != ym) { ym = YearMonth.from(d); showCached(); load() }
+            showEditor(this, null, d) { load() }
+        }
         monthView.onMove = { ev, from, to ->
             moveOrCopy(this, ev, java.time.temporal.ChronoUnit.DAYS.between(from, to), false) { load() }
         }
