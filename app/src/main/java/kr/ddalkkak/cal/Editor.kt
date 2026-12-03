@@ -344,7 +344,6 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
     }
     val rStart = edRow("날짜", R.drawable.ic_ed_cal).also { it.clear.visibility = View.GONE }
     val rEnd = edRow("종료일", R.drawable.ic_ed_range)
-    val rTime = edRow("시간", R.drawable.ic_ed_clock)
 
     fun dayText(d: LocalDate) = "${d.year}. ${d.monthValue}. ${d.dayOfMonth} (${d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.KOREAN)})"
 
@@ -354,9 +353,6 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
         rEnd.value.text = if (e == null) "없음" else dayText(e)
         rEnd.value.setTextColor(if (e == null) C.SUB else C.TEXT)
         rEnd.clear.visibility = if (e == null) View.GONE else View.VISIBLE
-        rTime.value.text = if (time.isEmpty()) "없음" else time
-        rTime.value.setTextColor(if (time.isEmpty()) C.SUB else C.TEXT)
-        rTime.clear.visibility = if (time.isEmpty()) View.GONE else View.VISIBLE
     }
 
     rStart.view.setOnClickListener {
@@ -380,16 +376,7 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
             refresh()
         }, init.year, init.monthValue - 1, init.dayOfMonth).show()
     }
-    rTime.view.setOnClickListener {
-        val t = if (time.isEmpty()) LocalTime.of(9, 0) else LocalTime.parse(time)
-        TimePickerDialog(act, { _, h, mi ->
-            time = String.format("%02d:%02d", h, mi)
-            end = null
-            refresh()
-        }, t.hour, t.minute, true).show()
-    }
     rEnd.clear.setOnClickListener { end = null; refresh() }
-    rTime.clear.setOnClickListener { time = ""; refresh() }
 
     val card = LinearLayout(act).apply {
         orientation = LinearLayout.VERTICAL
@@ -399,8 +386,6 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
     card.addView(rStart.view)
     card.addView(divider(), LinearLayout.LayoutParams(MATCH, 1).apply { leftMargin = act.dp(52); rightMargin = act.dp(12) })
     card.addView(rEnd.view)
-    card.addView(divider(), LinearLayout.LayoutParams(MATCH, 1).apply { leftMargin = act.dp(52); rightMargin = act.dp(12) })
-    card.addView(rTime.view)
     root.addView(card, LinearLayout.LayoutParams(MATCH, WRAP))
     val quick = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
     val today0 = LocalDate.now()
@@ -1090,7 +1075,7 @@ fun showSeriesMenu(act: Activity, ev: Ev, onChanged: () -> Unit) {
             if (all.size <= 1) { Toast.makeText(act, "같은 제목의 다른 일정이 없어요", Toast.LENGTH_SHORT).show(); return@runOnUiThread }
             val labels = arrayOf(
                 "이 일정 이후 ${later.size}건 삭제", "같은 제목 ${all.size}건 모두 삭제",
-                "이 일정 이후 ${later.size}건 제목 바꾸기", "이 일정 이후 ${later.size}건 그룹 바꾸기", "이 일정 이후 ${later.size}건 시간 바꾸기")
+                "이 일정 이후 ${later.size}건 제목 바꾸기", "이 일정 이후 ${later.size}건 그룹 바꾸기")
             val d = dialogBuilder(act).setCustomTitle(titleView(act, "‘${stripPrefix(ev.title)}’ 같은 제목 ${all.size}건 (${all.first().startDay.monthValue}/${all.first().startDay.dayOfMonth} ~ ${all.last().startDay.monthValue}/${all.last().startDay.dayOfMonth})"))
                 .setItems(labels) { _, w ->
                     fun confirm(msg: String, run: () -> Unit) {
@@ -1119,20 +1104,6 @@ fun showSeriesMenu(act: Activity, ev: Ev, onChanged: () -> Unit) {
                             val c = dialogBuilder(act).setCustomTitle(titleView(act, "그룹 선택 (${later.size}건)"))
                                 .setItems(ks) { _, i ->
                                     bulkRun(act, later, "그룹 변경", onChanged) { x -> Notion.update(Store.token(app), x.id, x.title, x.start, x.end, ks[i], x.done) }
-                                }.create()
-                            c.show(); styleDialog(act, c)
-                        }
-                        else -> {
-                            val t0 = if (ev.time.isEmpty()) LocalTime.of(9, 0) else LocalTime.parse(ev.time)
-                            val c = dialogBuilder(act).setCustomTitle(titleView(act, "시간 (${later.size}건)"))
-                                .setItems(arrayOf("시간 지정", "시간 없애기")) { _, i ->
-                                    fun apply(time: String) = bulkRun(act, later, "시간 변경", onChanged) { x ->
-                                        val day = x.startDay
-                                        val ns = if (time.isEmpty()) day.toString() else "${day}T$time:00${offsetOf(day, time)}"
-                                        Notion.update(Store.token(app), x.id, x.title, ns, if (time.isEmpty()) x.end else "", x.kind, x.done)
-                                    }
-                                    if (i == 1) apply("")
-                                    else TimePickerDialog(act, { _, h, m -> apply(String.format("%02d:%02d", h, m)) }, t0.hour, t0.minute, true).show()
                                 }.create()
                             c.show(); styleDialog(act, c)
                         }
