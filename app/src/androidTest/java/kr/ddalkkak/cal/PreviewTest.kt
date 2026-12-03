@@ -200,5 +200,67 @@ class PreviewTest {
         }
         Store.setTheme(ctx, "notion")
     }
-}
 
+    private fun d(y: Int, m: Int, day: Int) = java.time.LocalDate.of(y, m, day)
+
+    /** 공휴일 계산이 공식 달력과 맞는지 확인 (틀리면 이 테스트가 실패한다) */
+    @Test
+    fun holidayDates() {
+        val expect = listOf(
+            d(2022, 2, 1) to "설날", d(2022, 9, 10) to "추석", d(2022, 5, 8) to "석가탄신일",
+            d(2023, 1, 22) to "설날", d(2023, 9, 29) to "추석", d(2023, 5, 27) to "석가탄신일",
+            d(2024, 2, 10) to "설날", d(2024, 9, 17) to "추석", d(2024, 5, 15) to "석가탄신일",
+            d(2025, 1, 29) to "설날", d(2025, 10, 6) to "추석", d(2025, 5, 5) to "어린이날",
+            d(2026, 2, 17) to "설날", d(2026, 9, 25) to "추석", d(2026, 5, 24) to "석가탄신일",
+            d(2025, 3, 3) to "대체휴일", d(2025, 5, 6) to "대체휴일", d(2025, 10, 8) to "대체휴일",
+            d(2026, 3, 2) to "대체휴일", d(2026, 5, 25) to "대체휴일", d(2026, 8, 17) to "대체휴일", d(2026, 10, 5) to "대체휴일",
+            d(2026, 5, 1) to "노동절", d(2026, 7, 17) to "제헌절", d(2026, 6, 3) to "지방선거"
+        )
+        val bad = ArrayList<String>()
+        for ((day, name) in expect) {
+            val got = Holidays.name(day)
+            if (got == null || !got.contains(name)) bad.add("$day 기대=$name 실제=$got")
+        }
+        // 있으면 안 되는 날
+        for (day in listOf(d(2026, 6, 8), d(2025, 5, 7), d(2026, 10, 6), d(2025, 10, 9).plusDays(1))) {
+            if (Holidays.name(day) != null) bad.add("$day 는 공휴일이 아니어야 함: ${Holidays.name(day)}")
+        }
+        // 2026 현충일(토)은 대체공휴일이 없다: 6/8 은 평일
+        // 연간 개수(일요일 제외): 2025 = 15 + 설·추석 연휴 등 확인용으로 파일에 기록
+        val cnt = (2024..2027).joinToString(" ") { y -> "$y=${Holidays.year(y).size}" }
+        File(ctx.filesDir, "holiday_counts.txt").writeText(cnt + "\n" + bad.joinToString("\n"))
+        org.junit.Assert.assertTrue(bad.joinToString("\n"), bad.isEmpty())
+    }
+
+    /** 공휴일 표시 · 그룹 필터 · 드래그 손잡이 화면 */
+    @Test
+    fun makeHolidayScreens() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val ym = YearMonth.of(2026, 10)
+        Store.setTheme(ctx, "notion")
+        Store.setAppFilter(ctx, "")
+        val act = inst.startActivitySync(
+            android.content.Intent(ctx, MainActivity::class.java).putExtra("preview", true)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as MainActivity
+        val evs = sample(ym) + listOf(
+            Ev("20", "(B) 회의", d(2026, 10, 5).toString(), "", false, "프로젝트 B"),
+            Ev("21", "(C) 자료 정리", d(2026, 10, 5).toString(), "", false, "프로젝트 C"),
+            Ev("22", "결재 올리기", d(2026, 10, 5).toString(), "", false, "업무")
+        )
+        inst.runOnMainSync { act.previewSet(ym, d(2026, 10, 5), evs) }
+        shot("scr_holiday_all")
+        Store.setAppFilter(ctx, "프로젝트 B")
+        inst.runOnMainSync { act.previewSet(ym, d(2026, 10, 5), evs) }
+        shot("scr_holiday_filter")
+        Store.setAppFilter(ctx, "")
+        // 위젯 (공휴일 표시)
+        Store.setTheme(ctx, "notion")
+        Themes.apply(ctx)
+        val rv = WidgetUpdater.buildViews(ctx, ym, evs, false, 340, 480, 0, 85)
+        val parent = FrameLayout(ctx)
+        val v = rv.apply(ctx, parent)
+        parent.addView(v, FrameLayout.LayoutParams(-1, -1))
+        save(parent, 340, 480, "widget_holiday", true)
+    }
+}

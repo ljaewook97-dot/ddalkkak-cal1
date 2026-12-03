@@ -138,6 +138,8 @@ class MonthView(ctx: Context) : View(ctx) {
                     c.drawRoundRect(rect, 10f * d, 10f * d, pFill)
                 }
 
+                val hol = Holidays.name(date)
+                val off = if (hol != null) 11f * d else 0f
                 // 날짜 숫자
                 val num = date.dayOfMonth.toString()
                 val cx = x + cw / 2f
@@ -149,7 +151,7 @@ class MonthView(ctx: Context) : View(ctx) {
                     pNum.color = C.ON_TODAY
                     pNum.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 } else {
-                    val base = when (col) {
+                    val base = if (hol != null) C.RED else when (col) {
                         0 -> C.RED
                         6 -> C.BLUE
                         else -> C.TEXT
@@ -160,13 +162,24 @@ class MonthView(ctx: Context) : View(ctx) {
                 val fm = pNum.fontMetrics
                 c.drawText(num, cx, cyNum - (fm.ascent + fm.descent) / 2f, pNum)
 
+                if (hol != null) {
+                    pChip.color = withAlpha(C.RED, if (inMonth) 230 else 110)
+                    val tsz = pChip.textSize
+                    pChip.textSize = 8.5f * sd
+                    pChip.textAlign = Paint.Align.CENTER
+                    val shown = if (pChip.measureText(hol) > cw - 4f * d) hol.take(4) else hol
+                    c.drawText(shown, x + cw / 2f, y + 33f * d, pChip)
+                    pChip.textAlign = Paint.Align.LEFT
+                    pChip.textSize = tsz
+                }
+
                 // 일정 칩
                 val list = byDay[date] ?: continue
-                val avail = ch - 31f * d
+                val avail = ch - 31f * d - off
                 val maxLines = (avail / lineH).toInt()
                 if (maxLines <= 0) continue
                 val showN = if (list.size > maxLines) maxLines - 1 else list.size
-                var ty = y + 29f * d
+                var ty = y + 29f * d + off
                 for (k in 0 until showN) {
                     val ev = list[k]
                     val kc = kindColor(ev.kind)
@@ -221,11 +234,13 @@ class MonthView(ctx: Context) : View(ctx) {
         val rowTop = hh + ch * ((y - hh) / ch).toInt()
         val list = byDay[date] ?: return null
         val lineH = 16f * d
-        val maxLines = ((ch - 31f * d) / lineH).toInt()
+        val off = if (Holidays.isHoliday(date)) 11f * d else 0f
+        val maxLines = ((ch - 31f * d - off) / lineH).toInt()
         if (maxLines <= 0) return null
         val showN = if (list.size > maxLines) maxLines - 1 else list.size
-        val k = ((y - (rowTop + 29f * d)) / lineH).toInt()
-        return if (y >= rowTop + 29f * d && k in 0 until showN) list[k] else null
+        val top = rowTop + 29f * d + off
+        val k = ((y - top) / lineH).toInt()
+        return if (y >= top && k in 0 until showN) list[k] else null
     }
 
     private fun startDrag(ev: Ev, from: LocalDate) {

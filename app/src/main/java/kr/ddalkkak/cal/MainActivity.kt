@@ -26,6 +26,8 @@ class MainActivity : Activity() {
     private lateinit var tvDay: TextView
     private lateinit var dayBox: LinearLayout
     private lateinit var banner: TextView
+    private lateinit var chipRow: LinearLayout
+    private var previewMode = false
     private var pendingUpdate: Updater.Info? = null
 
     private var ym: YearMonth = YearMonth.now()
@@ -68,7 +70,7 @@ class MainActivity : Activity() {
         showCached()
         applyIntent(intent)
         SyncJobService.schedule(this)
-        if (Store.token(this).isEmpty() || Store.db(this).isEmpty()) showSettings(this) { load() }
+        if (!intent.getBooleanExtra("preview", false) && (Store.token(this).isEmpty() || Store.db(this).isEmpty())) showSettings(this) { load() }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -79,8 +81,9 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        Repo.refreshKinds(this)
+        Repo.refreshKinds(this) { buildChips() }
         handler.removeCallbacks(poll)
+        if (intent.getBooleanExtra("preview", false)) return
         poll.run()
         checkUpdate()
     }
@@ -157,6 +160,17 @@ class MainActivity : Activity() {
         }
         col.addView(banner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(8)
+        })
+
+        chipRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(4), 0, dp(4), 0)
+        }
+        col.addView(android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(chipRow)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(6)
         })
 
         monthView = MonthView(this)
@@ -251,12 +265,64 @@ class MainActivity : Activity() {
         render()
     }
 
+    private fun shown(): List<Ev> {
+        val f = Store.appFilter(this)
+        return if (f.isEmpty()) events else events.filter { it.kind == f }
+    }
+
+    private fun buildChips() {
+        chipRow.removeAllViews()
+        val names = LinkedHashSet<String>()
+        Store.kinds(this).forEach { if (it.isNotEmpty()) names.add(it) }
+        events.forEach { if (it.kind.isNotEmpty()) names.add(it.kind) }
+        var f = Store.appFilter(this)
+        if (f.isNotEmpty() && f !in names) names.add(f)
+        fun chip(label: String, value: String, color: Int) {
+            val on = f == value
+            chipRow.addView(TextView(this).apply {
+                text = label
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setPadding(dp(13), dp(6), dp(13), dp(6))
+                if (on) {
+                    setTextColor(if (value.isEmpty()) C.BG else C.CHIP_TEXT)
+                    background = rounded(this@MainActivity, color, 16)
+                    paint.isFakeBoldText = true
+                } else {
+                    setTextColor(C.TEXT)
+                    background = rounded(this@MainActivity, C.CARD, 16)
+                }
+                setOnClickListener {
+                    Store.setAppFilter(this@MainActivity, value)
+                    buildChips()
+                    render()
+                }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
+        }
+        chip("전체", "", C.TEXT)
+        for (n in names) chip(n, n, kindColor(n))
+        chipRow.visibility = if (names.isEmpty()) View.GONE else View.VISIBLE
+    }
+
     private fun render() {
         tvYear.text = "${ym.year}"
         tvMonth.text = "${ym.monthValue}월"
-        monthView.set(ym, sel, events)
-        tvDay.text = sel.format(DateTimeFormatter.ofPattern("M월 d일 EEEE", Locale.KOREAN))
-        buildDayRows(this, dayBox, sel, events) { load() }
+        val list = shown()
+        monthView.set(ym, sel, list)
+        val hol = Holidays.name(sel)
+        tvDay.text = sel.format(DateTimeFormatter.ofPattern("M월 d일 EEEE", Locale.KOREAN)) + (if (hol != null) "  ·  $hol" else "")
+        tvDay.setTextColor(if (hol != null) C.RED else C.TEXT)
+        buildDayRows(this, dayBox, sel, list) { load() }
+        buildChips()
+    }
+
+    /** 미리보기 전용: 샘플 일정과 필터를 직접 넣는다 */
+    fun previewSet(ym: YearMonth, sel: LocalDate, list: List<Ev>) {
+        previewMode = true
+        this.ym = ym
+        this.sel = sel
+        events = list
+        render()
     }
 
     private fun load() {

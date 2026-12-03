@@ -193,7 +193,7 @@ object Repo {
         }.start()
     }
 
-    fun refreshKinds(ctx: Context) {
+    fun refreshKinds(ctx: Context, done: (() -> Unit)? = null) {
         val app = ctx.applicationContext
         if (Store.token(app).isEmpty()) return
         Thread {
@@ -203,6 +203,7 @@ object Repo {
             } catch (e: Exception) {
                 // 종류 목록은 기본값으로 대체
             }
+            if (done != null) android.os.Handler(android.os.Looper.getMainLooper()).post { done() }
         }.start()
     }
 }

@@ -128,11 +128,74 @@ fun buildDayRows(act: Activity, box: LinearLayout, date: LocalDate, all: List<Ev
                 background = rounded(act, (kc and 0x00ffffff) or 0x33000000, 10)
             }, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = act.dp(8) })
         }
+        row.tag = ev.id
         row.setOnClickListener { showEditor(act, ev, date, onChanged) }
         row.setOnLongClickListener { showEventMenu(act, ev, date, list, onChanged); true }
+        if (list.size > 1) {
+            val grip = TextView(act).apply {
+                text = "≡"
+                textSize = 22f
+                setTextColor(C.SUB)
+                gravity = Gravity.CENTER
+                setPadding(act.dp(12), act.dp(2), act.dp(6), act.dp(2))
+                setOnTouchListener { _, me ->
+                    if (me.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                        row.background = rounded(act, C.CARD, 12)
+                        row.alpha = 0.55f
+                        val clip = android.content.ClipData.newPlainText("ev", ev.id)
+                        row.startDragAndDrop(clip, View.DragShadowBuilder(row), ev.id, 0)
+                        true
+                    } else false
+                }
+            }
+            row.addView(grip, LinearLayout.LayoutParams(WRAP, WRAP))
+        }
         box.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
         if (idx < list.size - 1) {
             box.addView(View(act).apply { setBackgroundColor(C.LINE) }, LinearLayout.LayoutParams(MATCH, 1))
+        }
+    }
+    box.setOnDragListener { _, e ->
+        val rows = (0 until box.childCount).map { box.getChildAt(it) }.filter { it.tag is String }
+        fun slot(y: Float): Int {
+            val dragged = e.localState as? String
+            var n = 0
+            for (r in rows) {
+                if (r.tag == dragged) continue
+                if (r.top + r.height / 2f < y) n++
+            }
+            return n
+        }
+        when (e.action) {
+            android.view.DragEvent.ACTION_DRAG_STARTED -> e.localState is String
+            android.view.DragEvent.ACTION_DRAG_LOCATION -> {
+                val dragged = e.localState as? String
+                val target = slot(e.y)
+                val others = rows.filter { it.tag != dragged }
+                others.forEachIndexed { i, r -> r.setBackgroundColor(if (i == target) 0x22888888 else 0) }
+                (box.parent as? android.widget.ScrollView)?.let { sv ->
+                    val yOnScreen = e.y - sv.scrollY
+                    if (yOnScreen < act.dp(48)) sv.scrollBy(0, -act.dp(10))
+                    else if (yOnScreen > sv.height - act.dp(48)) sv.scrollBy(0, act.dp(10))
+                }
+                true
+            }
+            android.view.DragEvent.ACTION_DROP -> {
+                val dragged = e.localState as? String
+                if (dragged != null) {
+                    val ids = rows.map { it.tag as String }.filter { it != dragged }.toMutableList()
+                    ids.add(slot(e.y).coerceIn(0, ids.size), dragged)
+                    Store.setOrder(act, date, ids)
+                    WidgetUpdater.render(act.applicationContext)
+                    onChanged()
+                }
+                true
+            }
+            android.view.DragEvent.ACTION_DRAG_ENDED -> {
+                buildDayRows(act, box, date, all, onChanged)
+                true
+            }
+            else -> true
         }
     }
 }

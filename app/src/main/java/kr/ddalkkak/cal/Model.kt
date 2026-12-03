@@ -122,6 +122,10 @@ object Store {
     fun theme(c: Context): String = p(c).getString("theme", "notion") ?: "notion"
     fun setTheme(c: Context, k: String) { p(c).edit().putString("theme", k).apply() }
 
+    /** 앱에서 보고 있는 그룹(구분). 빈 문자열이면 전체 */
+    fun appFilter(c: Context): String = p(c).getString("filter", "") ?: ""
+    fun setAppFilter(c: Context, k: String) { p(c).edit().putString("filter", k).apply() }
+
     /** 날짜별로 사용자가 직접 정한 일정 순서(일정 id 목록). 이 폰에만 저장된다 */
     fun order(c: Context, date: LocalDate): List<String> {
         val s = p(c).getString("ord_$date", null) ?: return emptyList()
