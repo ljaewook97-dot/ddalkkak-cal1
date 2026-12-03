@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent">
+  <ImageView android:id="@+id/cw_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:src="@drawable/widget_bg_shape"/>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="12dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="40dp" android:orientation="horizontal" android:gravity="center_vertical">
+      <TextView android:id="@+id/cw_title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:maxLines="1" android:textSize="20sp" android:textStyle="bold" android:textColor="#e8edf5"/>
+      <TextView android:id="@+id/cw_today" android:layout_width="wrap_content" android:layout_height="32dp" android:gravity="center" android:paddingLeft="12dp" android:paddingRight="12dp" android:text="오늘" android:textSize="14sp" android:textColor="#e8edf5"/>
+      <TextView android:id="@+id/cw_prev" android:layout_width="40dp" android:layout_height="40dp" android:gravity="center" android:text="‹" android:textSize="28sp" android:textColor="#e8edf5"/>
+      <TextView android:id="@+id/cw_next" android:layout_width="40dp" android:layout_height="40dp" android:gravity="center" android:text="›" android:textSize="28sp" android:textColor="#e8edf5"/>
+    </LinearLayout>
+    <ImageView android:id="@+id/cw_strip" android:layout_width="match_parent" android:layout_height="88dp" android:scaleType="fitXY"/>
+    <LinearLayout android:id="@+id/cw_list" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:paddingTop="6dp"/>
+    <TextView android:id="@+id/cw_empty" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="15sp" android:textColor="#8b97ad" android:visibility="gone"/>
+  </LinearLayout>
+</FrameLayout>

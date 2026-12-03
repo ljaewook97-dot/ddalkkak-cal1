@@ -77,13 +77,28 @@
         <receiver
             android:name=".CoverCalendarWidget"
             android:exported="true"
-            android:label="딸깍 달력 (플립 커버 화면)">
+            android:label="딸깍 월 달력 (플립 커버 화면)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_cover_info" />
+            <meta-data
+                android:name="com.samsung.android.appwidget.provider"
+                android:resource="@xml/widget_cover_samsung" />
+        </receiver>
+
+        <receiver
+            android:name=".CoverWeekWidget"
+            android:exported="true"
+            android:label="딸깍 주간 (플립 커버 화면)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_cover_week_info" />
             <meta-data
                 android:name="com.samsung.android.appwidget.provider"
                 android:resource="@xml/widget_cover_samsung" />

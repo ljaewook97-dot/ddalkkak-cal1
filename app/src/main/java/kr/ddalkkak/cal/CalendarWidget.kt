@@ -154,12 +154,13 @@ object WidgetUpdater {
 
     fun render(ctx: Context) {
         renderMonth(ctx)
-        try { renderAgenda(ctx); renderDday(ctx); LeaveWidget.render(ctx) } catch (e: Exception) { /* 보조 위젯 실패가 월 위젯을 막지 않게 */ }
+        try { renderAgenda(ctx); renderDday(ctx); LeaveWidget.render(ctx); CoverWeekWidget.render(ctx) } catch (e: Exception) { /* 보조 위젯 실패가 월 위젯을 막지 않게 */ }
     }
 
     private fun renderMonth(ctx: Context) {
         val mgr = AppWidgetManager.getInstance(ctx)
-        val ids = mgr.getAppWidgetIds(ComponentName(ctx, CalendarWidget::class.java)) + mgr.getAppWidgetIds(ComponentName(ctx, CoverCalendarWidget::class.java))
+        val coverIds = mgr.getAppWidgetIds(ComponentName(ctx, CoverCalendarWidget::class.java)).toSet()
+        val ids = mgr.getAppWidgetIds(ComponentName(ctx, CalendarWidget::class.java)) + coverIds
         if (ids.isEmpty()) return
         Themes.apply(ctx)
         val ym = Store.widgetYm(ctx)
@@ -170,13 +171,13 @@ object WidgetUpdater {
             val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).let { if (it <= 0) 340 else it }
             val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).let { if (it <= 0) 480 else it }
             applyWidgetColors(ctx, id)
-            mgr.updateAppWidget(id, buildViews(ctx, ym, filterEvents(ctx, evs, Store.widgetType(ctx, id), Store.widgetKind(ctx, id)), err, w, h, id, Store.widgetOpacity(ctx, id)))
+            mgr.updateAppWidget(id, buildViews(ctx, ym, filterEvents(ctx, evs, Store.widgetType(ctx, id), Store.widgetKind(ctx, id)), err, w, h, id, Store.widgetOpacity(ctx, id), id in coverIds))
         }
         Themes.apply(ctx)
     }
 
     /** 위젯 화면(RemoteViews)을 만든다. 미리보기 테스트에서도 이 함수를 그대로 쓴다. */
-    fun buildViews(ctx: Context, ym: YearMonth, evs: List<Ev>, err: Boolean, wDp: Int, hDp: Int, widgetId: Int, opacity: Int): RemoteViews {
+    fun buildViews(ctx: Context, ym: YearMonth, evs: List<Ev>, err: Boolean, wDp: Int, hDp: Int, widgetId: Int, opacity: Int, cover: Boolean = false): RemoteViews {
         val rv = RemoteViews(ctx.packageName, R.layout.widget_month)
 
         // 배경: 색은 고정, 투명도만 조절 (칸/글자는 그대로 보인다)
@@ -191,7 +192,7 @@ object WidgetUpdater {
         val wk = Store.widgetKind(ctx, widgetId)
         val wt = Store.widgetType(ctx, widgetId)
         // 제목 옆 "전체 · 업무 · 개인" 탭. 폭이 좁으면 한 글자(전·업·개)로 줄이고, 아주 좁으면 감추고 제목 뒤에 필터를 적는다
-        val tabMode = if (wDp >= 320) 2 else if (wDp >= 250) 1 else 0
+        val tabMode = if (cover) 0 else if (wDp >= 320) 2 else if (wDp >= 250) 1 else 0
         val tabsOn = tabMode > 0
         val suffix = if (tabsOn && wk.isEmpty()) "" else if (wk.isNotEmpty()) " · $wk" else if (wt.isNotEmpty()) " · " + Notion.typeName(wt) else ""
         val tabs = listOf(Triple(R.id.w_f_all, "", 0), Triple(R.id.w_f_work, "work", 1), Triple(R.id.w_f_personal, "personal", 2))
@@ -220,6 +221,7 @@ object WidgetUpdater {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FLAGS))
         rv.setOnClickPendingIntent(R.id.w_add, dayIntent(ctx, LocalDate.now(), true, 5))
         rv.setOnClickPendingIntent(R.id.w_title, appIntent(ctx))
+        if (cover) { rv.setViewVisibility(R.id.w_add, View.GONE); rv.setViewVisibility(R.id.w_cfg, View.GONE) }
 
         val rows = gridRows(ym)
         rv.setViewVisibility(R.id.row_4, if (rows >= 5) View.VISIBLE else View.GONE)
@@ -229,7 +231,8 @@ object WidgetUpdater {
         val bmp = onMainBlocking {
             val mv = MonthView(ctx)
             mv.glow = opacity < 70
-            mv.lunarOn = Store.widgetLunar(ctx, widgetId)
+            mv.lunarOn = if (cover) false else Store.widgetLunar(ctx, widgetId)
+            mv.bigNums = cover
             mv.set(ym, LocalDate.of(1970, 1, 1), evs)
             mv.renderBitmap((wDp - 16).coerceAtLeast(100), (hDp - 16 - 36).coerceAtLeast(100))
         }

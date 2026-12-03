@@ -349,6 +349,8 @@ object Store {
     /** 퇴근 카운트다운 위젯: 오늘 야근(21시까지)으로 바꾼 날짜 */
     fun overtimeDate(c: Context): String = p(c).getString("ot_date", "") ?: ""
     fun setOvertimeDate(c: Context, v: String) { p(c).edit().putString("ot_date", v).apply() }
+    fun coverWeekOffset(c: Context): Int = p(c).getInt("cw_off", 0)
+    fun setCoverWeekOffset(c: Context, v: Int) { p(c).edit().putInt("cw_off", v).apply() }
     fun chipStyle(c: Context): String = p(c).getString("chipstyle", "theme") ?: "theme"
     fun setChipStyle(c: Context, v: String) { p(c).edit().putString("chipstyle", v).apply() }
     fun labelPalette(c: Context): String = p(c).getString("labelpal", "theme") ?: "theme"

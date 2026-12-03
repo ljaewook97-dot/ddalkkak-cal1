@@ -56,9 +56,13 @@ class MonthView(ctx: Context) : View(ctx) {
     private var showLunar = true
     /** null 이면 앱 설정을 따르고, 값이 있으면(위젯) 그 값을 쓴다 */
     var lunarOn: Boolean? = null
+    /** 커버 화면처럼 작은 화면에서 날짜 숫자를 키운다 */
+    var bigNums = false
+    private var numBig = false
 
     fun set(ym: YearMonth, selected: LocalDate, events: List<Ev>) {
         showLunar = lunarOn ?: Store.lunarOn(context)
+        if (bigNums && !numBig) { pNum.textSize *= 1.25f; numBig = true }
         this.ym = ym
         this.selected = selected
         val start = gridStart(ym)
@@ -208,11 +212,11 @@ class MonthView(ctx: Context) : View(ctx) {
                 // 날짜 숫자
                 val num = date.dayOfMonth.toString()
                 val cx = x + cw / 2f
-                val cyNum = y + 15f * d
+                val cyNum = y + (if (bigNums) 16f else 15f) * d
                 pFill.style = Paint.Style.FILL
                 if (date == today) {
                     pFill.color = C.TODAY
-                    c.drawCircle(cx, cyNum, 10f * d, pFill)
+                    c.drawCircle(cx, cyNum, (if (bigNums) 12f else 10f) * d, pFill)
                     pNum.color = C.ON_TODAY
                     pNum.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 } else {

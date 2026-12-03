@@ -56,9 +56,9 @@ class PreviewTest {
         File(ctx.filesDir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun widget(wDp: Int, hDp: Int, name: String, opacity: Int = 85, bright: Boolean = false) {
+    private fun widget(wDp: Int, hDp: Int, name: String, opacity: Int = 85, bright: Boolean = false, cover: Boolean = false) {
         val ym = YearMonth.now()
-        val rv = WidgetUpdater.buildViews(ctx, ym, sample(ym), false, wDp, hDp, 1, opacity)
+        val rv = WidgetUpdater.buildViews(ctx, ym, sample(ym), false, wDp, hDp, 1, opacity, cover)
         val parent = FrameLayout(ctx)
         val v = rv.apply(ctx, parent)
         parent.addView(v, FrameLayout.LayoutParams(-1, -1))
@@ -81,11 +81,17 @@ class PreviewTest {
 
     private fun renderAll() {
         widget(340, 560, "widget_tall")
-        widget(339, 352, "widget_cover")
+        widget(339, 352, "widget_cover", cover = true)
         widget(280, 460, "widget_narrow")
         widget(230, 420, "widget_xnarrow")
         widget(300, 300, "widget_small")
         Store.saveCache(ctx, YearMonth.now(), sample(YearMonth.now()))
+        for ((nm, off) in listOf("widget_cover_week" to 0, "widget_cover_week_next" to 1)) {
+            val rvW = CoverWeekWidget.build(ctx, off, 85, 339, 352)
+            val pW = FrameLayout(ctx)
+            pW.addView(rvW.apply(ctx, pW), FrameLayout.LayoutParams(-1, -1))
+            save(pW, 339, 352, nm)
+        }
         for ((nm, hh, mm, w, h) in listOf(listOf("widget_leave", 14, 12, 220, 150), listOf("widget_leave_small", 14, 12, 180, 110), listOf("widget_leave_after", 17, 30, 220, 150))) {
             val rvL = LeaveWidget.build(ctx, java.time.LocalDate.now().atTime(hh as Int, mm as Int), 85, false, h as Int)
             val pL = FrameLayout(ctx)
