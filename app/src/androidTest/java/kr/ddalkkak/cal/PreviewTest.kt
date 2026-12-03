@@ -229,7 +229,7 @@ class PreviewTest {
         if (Holidays.lunarOf(d(2026, 2, 17)) != Triple(2026, 1, 1)) bad.add("음력 2026-02-17 실제=" + Holidays.lunarOf(d(2026, 2, 17)))
         if (Holidays.lunarOf(d(2026, 9, 25)) != Triple(2026, 8, 15)) bad.add("음력 2026-09-25 실제=" + Holidays.lunarOf(d(2026, 9, 25)))
         if (Holidays.lunarOf(d(2026, 2, 16)).first != 2025) bad.add("음력 2026-02-16 연도 실제=" + Holidays.lunarOf(d(2026, 2, 16)))
-        if (Holidays.solarOfLunar(2027, 1, 1) != d(2027, 2, 6)) bad.add("2027 설날 실제=" + Holidays.solarOfLunar(2027, 1, 1))
+        if (Holidays.solarOfLunar(2027, 1, 1) != d(2027, 2, 7)) bad.add("2027 설날 실제=" + Holidays.solarOfLunar(2027, 1, 1))
         if (Holidays.solarOfLunar(2024, 8, 15) != d(2024, 9, 17)) bad.add("2024 추석 실제=" + Holidays.solarOfLunar(2024, 8, 15))
         // 2026 현충일(토)은 대체공휴일이 없다: 6/8 은 평일
         // 연간 개수(일요일 제외): 2025 = 15 + 설·추석 연휴 등 확인용으로 파일에 기록
