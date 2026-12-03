@@ -55,6 +55,13 @@ class CalendarWidget : AppWidgetProvider() {
                 WidgetUpdater.render(context)
                 WidgetUpdater.fetchAsync(context, goAsync())
             }
+            WidgetUpdater.ACT_FILTER -> {
+                val id = intent.getIntExtra("wid", 0)
+                if (id != 0) {
+                    Store.setWidgetFilter(context, id, intent.getStringExtra("type") ?: "", "")
+                    WidgetUpdater.render(context)
+                }
+            }
             WidgetUpdater.ACT_TODAY, WidgetUpdater.ACT_REFRESH -> {
                 if (intent.action == WidgetUpdater.ACT_TODAY) Store.setWidgetYm(context, YearMonth.now())
                 WidgetUpdater.render(context)
@@ -109,6 +116,7 @@ object WidgetUpdater {
     const val ACT_NEXT = "kr.ddalkkak.cal.NEXT"
     const val ACT_TODAY = "kr.ddalkkak.cal.TODAY"
     const val ACT_REFRESH = "kr.ddalkkak.cal.REFRESH"
+    const val ACT_FILTER = "kr.ddalkkak.cal.FILTER"
 
     private val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
@@ -182,7 +190,18 @@ object WidgetUpdater {
 
         val wk = Store.widgetKind(ctx, widgetId)
         val wt = Store.widgetType(ctx, widgetId)
-        val suffix = if (wk.isNotEmpty()) " · $wk" else if (wt.isNotEmpty()) " · " + Notion.typeName(wt) else ""
+        // 제목 옆 "전체 · 업무 · 개인" 탭. 위젯이 좁으면 감추고 예전처럼 제목 뒤에 현재 필터를 적는다
+        val tabsOn = wDp >= 320
+        val suffix = if (tabsOn && wk.isEmpty()) "" else if (wk.isNotEmpty()) " · $wk" else if (wt.isNotEmpty()) " · " + Notion.typeName(wt) else ""
+        val tabs = listOf(Triple(R.id.w_f_all, "", 0), Triple(R.id.w_f_work, "work", 1), Triple(R.id.w_f_personal, "personal", 2))
+        for ((vid, type, i) in tabs) {
+            rv.setViewVisibility(vid, if (tabsOn) View.VISIBLE else View.GONE)
+            val on = wk.isEmpty() && wt == type
+            rv.setTextColor(vid, if (on) C.TEXT else C.SUB)
+            rv.setInt(vid, "setBackgroundResource", if (on) (if (C.LIGHT) R.drawable.pill_bg_light else R.drawable.pill_bg) else 0)
+            rv.setOnClickPendingIntent(vid, PendingIntent.getBroadcast(ctx, 400 + widgetId * 3 + i,
+                Intent(ctx, CalendarWidget::class.java).setAction(ACT_FILTER).putExtra("wid", widgetId).putExtra("type", type), FLAGS))
+        }
         rv.setTextViewText(R.id.w_title, (if (ym.year == LocalDate.now().year) "${ym.monthValue}월" else "${ym.year}년 ${ym.monthValue}월") + suffix)
         rv.setTextViewText(R.id.w_status, if (err) "!" else "")
         rv.setOnClickPendingIntent(R.id.w_prev, bcast(ctx, ACT_PREV, 1))
