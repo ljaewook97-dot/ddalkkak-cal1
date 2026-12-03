@@ -275,7 +275,14 @@ object Repo {
         // 노션에 적힌 "분류"로 이 폰의 그룹 분류를 맞춘다 (앱을 다시 깔아도 복원)
         for (e in list) if (e.kind.isNotEmpty() && e.type.isNotEmpty() && Store.groupType(ctx, e.kind) != e.type) Store.setGroupType(ctx, e.kind, e.type)
         Store.saveCache(ctx, ym, list)
-        try { Store.saveDdays(ctx, Notion.queryDday(tok, Store.db(ctx))) } catch (e: Exception) { /* D-day 속성이 아직 없으면 무시 */ }
+        // D-day: 전용 조회 + 이번에 받은 일정 중 D-day 체크된 것을 합친다 (한쪽이 실패해도 보이게)
+        val today = java.time.LocalDate.now().toString()
+        val fromList = list.filter { it.dday && it.start.substring(0, 10) >= today }
+        var q: List<Ev> = emptyList()
+        var ddErr = ""
+        try { q = Notion.queryDday(tok, Store.db(ctx)) } catch (e: Exception) { ddErr = e.message ?: "오류" }
+        Store.saveDdays(ctx, (q + fromList).distinctBy { it.id }.sortedBy { it.start })
+        Store.setDdayErr(ctx, ddErr)
         return list
     }
 

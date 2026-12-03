@@ -395,7 +395,8 @@ class MainActivity : Activity() {
         Repo.loadAsync(this, target, { list ->
             if (my == seq && !isFinishing) {
                 events = list
-                tvStatus.text = ""
+                val de = Store.ddayErr(this)
+                tvStatus.text = if (de.isEmpty()) "" else "D-day 불러오기 실패: $de"
                 render()
                 WidgetUpdater.render(applicationContext)
             }
