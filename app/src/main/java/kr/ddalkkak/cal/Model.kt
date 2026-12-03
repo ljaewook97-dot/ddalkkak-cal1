@@ -16,7 +16,8 @@ data class Ev(
     val done: Boolean,
     val kind: String,
     val type: String = "",         // 노션 "분류" 속성: work / personal / 빈 값
-    val dday: Boolean = false      // 노션 "D-day" 체크
+    val dday: Boolean = false,     // 노션 "D-day" 체크
+    val items: List<String> = emptyList()   // 노션 글자 속성 "1." ~ "5."
 ) {
     val startDay: LocalDate get() = LocalDate.parse(start.substring(0, 10))
     val endDay: LocalDate get() = if (end.length >= 10) LocalDate.parse(end.substring(0, 10)) else startDay
@@ -25,11 +26,11 @@ data class Ev(
     fun covers(d: LocalDate): Boolean = !d.isBefore(startDay) && !d.isAfter(endDay)
 
     fun toJson(): JSONObject =
-        JSONObject().put("id", id).put("t", title).put("s", start).put("e", end).put("d", done).put("k", kind).put("y", type).put("dd", dday)
+        JSONObject().put("id", id).put("t", title).put("s", start).put("e", end).put("d", done).put("k", kind).put("y", type).put("dd", dday).put("it", org.json.JSONArray(items))
 
     companion object {
         fun fromJson(o: JSONObject): Ev =
-            Ev(o.getString("id"), o.getString("t"), o.getString("s"), o.optString("e", ""), o.optBoolean("d"), o.optString("k", ""), o.optString("y", ""), o.optBoolean("dd", false))
+            Ev(o.getString("id"), o.getString("t"), o.getString("s"), o.optString("e", ""), o.optBoolean("d"), o.optString("k", ""), o.optString("y", ""), o.optBoolean("dd", false), o.optJSONArray("it")?.let { a -> (0 until a.length()).map { a.optString(it, "") } } ?: emptyList())
     }
 }
 

@@ -23,6 +23,8 @@ object Notion {
     const val P_KIND = "구분"
     const val P_TYPE = "분류"
     const val P_DDAY = "D-day"
+    /** 노션 DB 의 글자 속성 이름 (1. · 2. 는 이름 끝에 공백이 있다) */
+    val ITEM_PROPS = listOf("1. ", "2. ", "3.", "4.", "5.")
     fun typeName(t: String) = if (t == "personal") "개인" else "업무"
 
     private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
@@ -81,7 +83,15 @@ object Notion {
         val type = when (tn) { "개인" -> "personal"; "업무" -> "work"; else -> "" }
         val title = sb.toString().ifEmpty { "(제목 없음)" }
         val dday = props.optJSONObject(P_DDAY)?.optBoolean("checkbox", false) ?: false
-        return Ev(page.getString("id"), title, start, end, done, kind, type, dday)
+        val items = MutableList(5) { "" }
+        for (k in props.keys()) {
+            val m = Regex("^([1-5])\\.$").matchEntire(k.trim()) ?: continue
+            val a = props.optJSONObject(k)?.optJSONArray("rich_text") ?: continue
+            val sb2 = StringBuilder()
+            for (i in 0 until a.length()) sb2.append(a.getJSONObject(i).optString("plain_text", ""))
+            items[m.groupValues[1].toInt() - 1] = sb2.toString()
+        }
+        return Ev(page.getString("id"), title, start, end, done, kind, type, dday, items)
     }
 
     fun query(token: String, db: String, from: String, to: String): List<Ev> {
@@ -110,7 +120,7 @@ object Notion {
         return out
     }
 
-    private fun props(title: String, start: String, end: String, kind: String, done: Boolean?, type: String?, dday: Boolean? = null): JSONObject {
+    private fun props(title: String, start: String, end: String, kind: String, done: Boolean?, type: String?, dday: Boolean? = null, items: List<String?>? = null): JSONObject {
         val p = JSONObject()
         p.put(
             P_TITLE,
@@ -126,20 +136,27 @@ object Notion {
         if (done != null) p.put(P_DONE, JSONObject().put("checkbox", done))
         if (type != null) p.put(P_TYPE, JSONObject().put("select", JSONObject().put("name", typeName(type))))
         if (dday != null) p.put(P_DDAY, JSONObject().put("checkbox", dday))
+        // 항목 1~5 (글자 속성). null 이면 건드리지 않는다
+        items?.forEachIndexed { i, v ->
+            if (v != null && i < ITEM_PROPS.size) {
+                val arr = JSONArray()
+                for (c in v.chunked(1900)) arr.put(JSONObject().put("type", "text").put("text", JSONObject().put("content", c)))
+                p.put(ITEM_PROPS[i], JSONObject().put("rich_text", arr))
+            }
+        }
         return p
     }
 
     /** 새 일정을 만들고 노션 페이지 id 를 돌려준다 */
-    fun create(token: String, db: String, title: String, start: String, end: String, kind: String, type: String? = null, dday: Boolean? = null, body: String? = null): String {
+    fun create(token: String, db: String, title: String, start: String, end: String, kind: String, type: String? = null, dday: Boolean? = null, items: List<String?>? = null): String {
         val b0 = JSONObject()
             .put("parent", JSONObject().put("database_id", dbPath(db)))
-            .put("properties", props(title, start, end, kind, false, type, dday))
-        if (!body.isNullOrBlank()) bodyBlocks(body).let { if (it.length() > 0) b0.put("children", it) }
+            .put("properties", props(title, start, end, kind, false, type, dday, items))
         return call(token, "POST", "/pages", b0).optString("id", "")
     }
 
-    fun update(token: String, id: String, title: String, start: String, end: String, kind: String, done: Boolean, type: String? = null, dday: Boolean? = null) {
-        call(token, "PATCH", "/pages/${dbPath(id)}", JSONObject().put("properties", props(title, start, end, kind, done, type, dday)))
+    fun update(token: String, id: String, title: String, start: String, end: String, kind: String, done: Boolean, type: String? = null, dday: Boolean? = null, items: List<String?>? = null) {
+        call(token, "PATCH", "/pages/${dbPath(id)}", JSONObject().put("properties", props(title, start, end, kind, done, type, dday, items)))
     }
 
     fun setDone(token: String, id: String, done: Boolean) {
@@ -192,134 +209,6 @@ object Notion {
         if (ex != null) return ex.optString("type") == "checkbox"
         call(token, "PATCH", "/databases/${dbPath(db)}", JSONObject().put("properties", JSONObject().put(P_DDAY, JSONObject().put("checkbox", JSONObject()))))
         return true
-    }
-
-    // ── 페이지 본문(번호 목록 · 글머리 · 체크 · 일반 글, 들여쓰기 2단계까지, 굵게) ──
-    class Body(val text: String, val locked: Boolean)
-
-    private const val IND = "   "   // 들여쓰기 한 단계(공백 3칸)
-
-    private fun richToText(arr: JSONArray?): Pair<String, Boolean> {
-        var ok = true
-        val sb = StringBuilder()
-        if (arr != null) for (i in 0 until arr.length()) {
-            val r = arr.getJSONObject(i)
-            val a = r.optJSONObject("annotations")
-            val t = r.optString("plain_text", "")
-            if (a != null && (a.optBoolean("italic") || a.optBoolean("strikethrough") || a.optBoolean("underline") || a.optBoolean("code") || a.optString("color", "default") != "default")) ok = false
-            if (!r.isNull("href")) ok = false
-            if (t.isNotEmpty() && a != null && a.optBoolean("bold")) sb.append("**").append(t).append("**") else sb.append(t)
-        }
-        return sb.toString().replace("****", "") to ok
-    }
-
-    private fun listChildren(token: String, id: String): List<JSONObject> {
-        val out = ArrayList<JSONObject>()
-        var cursor: String? = null
-        do {
-            val res = call(token, "GET", "/blocks/${dbPath(id)}/children?page_size=100" + (if (cursor != null) "&start_cursor=$cursor" else ""))
-            val a = res.optJSONArray("results") ?: JSONArray()
-            for (i in 0 until a.length()) out.add(a.getJSONObject(i))
-            cursor = if (res.optBoolean("has_more", false)) res.optString("next_cursor", "").ifEmpty { null } else null
-        } while (cursor != null)
-        return out
-    }
-
-    /** 페이지 본문을 편집용 글로 읽는다. 표·이미지·제목·서식 등 앱이 못 다루는 블록이 있으면 locked */
-    fun readBody(token: String, pageId: String): Body {
-        val lines = ArrayList<String>()
-        var locked = false
-        fun walk(id: String, level: Int) {
-            var n = 0
-            for (b in listChildren(token, id)) {
-                val type = b.optString("type")
-                val o = b.optJSONObject(type)
-                if (type !in setOf("paragraph", "bulleted_list_item", "numbered_list_item", "to_do") || o == null) { locked = true; continue }
-                val (txt, ok) = richToText(o.optJSONArray("rich_text"))
-                if (!ok) locked = true
-                n = if (type == "numbered_list_item") n + 1 else 0
-                val mark = when (type) {
-                    "numbered_list_item" -> "$n. "
-                    "bulleted_list_item" -> "• "
-                    "to_do" -> if (o.optBoolean("checked")) "☑ " else "☐ "
-                    else -> ""
-                }
-                lines.add(IND.repeat(level) + mark + txt)
-                if (b.optBoolean("has_children")) {
-                    if (level >= 2) locked = true else walk(b.getString("id"), level + 1)
-                }
-            }
-        }
-        walk(pageId, 0)
-        while (lines.isNotEmpty() && lines.last().isBlank()) lines.removeAt(lines.size - 1)
-        return Body(lines.joinToString("\n"), locked)
-    }
-
-    private val LINE_RE = Regex("^( *)(\\d+[.)]|[-•*]|☐|☑)(?: (.*))?$")
-
-    private fun rich(text: String): JSONArray {
-        val arr = JSONArray()
-        val parts = text.split("**")
-        for ((i, p) in parts.withIndex()) {
-            if (p.isEmpty()) continue
-            val bold = i % 2 == 1 && parts.size % 2 == 1   // ** 가 짝이 안 맞으면 굵게 처리 안 함
-            for (chunk in p.chunked(1900)) {
-                val o = JSONObject().put("type", "text").put("text", JSONObject().put("content", chunk))
-                if (bold) o.put("annotations", JSONObject().put("bold", true))
-                arr.put(o)
-            }
-        }
-        return arr
-    }
-
-    /** 편집용 글 → 노션 블록 목록(들여쓴 줄은 바로 위 항목의 하위 항목) */
-    fun bodyBlocks(text: String): JSONArray {
-        val top = JSONArray()
-        val stack = ArrayList<JSONObject>()   // 각 단계의 마지막 블록의 타입 객체
-        var prev = -1
-        for (raw in text.replace("\t", IND).split("\n")) {
-            val m = LINE_RE.matchEntire(raw.trimEnd())
-            val spaces = (m?.groupValues?.get(1) ?: raw.takeWhile { it == ' ' }).length
-            var level = minOf(2, spaces / 3)
-            level = minOf(level, prev + 1)
-            if (stack.size == 0) level = 0
-            val mark = m?.groupValues?.get(2) ?: ""
-            val content = if (m != null) (m.groups[3]?.value ?: "") else raw.trim()
-            val type = when {
-                mark.isEmpty() -> "paragraph"
-                mark == "☐" || mark == "☑" -> "to_do"
-                mark[0].isDigit() -> "numbered_list_item"
-                else -> "bulleted_list_item"
-            }
-            val o = JSONObject().put("rich_text", rich(content))
-            if (type == "to_do") o.put("checked", mark == "☑")
-            val blk = JSONObject().put("object", "block").put("type", type).put(type, o)
-            if (level == 0) top.put(blk)
-            else {
-                val parent = stack[level - 1]
-                val ch = parent.optJSONArray("children") ?: JSONArray().also { parent.put("children", it) }
-                ch.put(blk)
-            }
-            while (stack.size > level) stack.removeAt(stack.size - 1)
-            stack.add(o)
-            prev = level
-        }
-        // 맨 끝의 빈 일반 줄은 버린다
-        while (top.length() > 0) {
-            val l = top.getJSONObject(top.length() - 1)
-            val t = l.getString("type")
-            if (t == "paragraph" && l.getJSONObject(t).getJSONArray("rich_text").length() == 0 && !l.getJSONObject(t).has("children")) top.remove(top.length() - 1) else break
-        }
-        return top
-    }
-
-    /** 본문을 바꾼다: 새 블록을 먼저 붙인 뒤 예전 블록을 지운다(중간에 실패해도 내용이 사라지지 않게) */
-    fun writeBody(token: String, pageId: String, text: String) {
-        val old = listChildren(token, pageId).map { it.getString("id") }
-        val blocks = bodyBlocks(text)
-        if (blocks.length() > 100) throw NotionError("본문 항목이 너무 많아요 (최대 100줄)")
-        if (blocks.length() > 0) call(token, "PATCH", "/blocks/${dbPath(pageId)}/children", JSONObject().put("children", blocks))
-        for (id in old) { call(token, "DELETE", "/blocks/${dbPath(id)}"); Thread.sleep(120) }
     }
 
     /** D-day 로 표시했고 아직 안 끝난(오늘 이후) 일정, 가까운 순 */

@@ -346,7 +346,7 @@ class PreviewTest {
         fun e(id: String, title: String, plus: Long, k: String, time: String = "", dd: Boolean = false) =
             Ev(id, title, if (time.isEmpty()) t.plusDays(plus).toString() else "${t.plusDays(plus)}T$time:00+09:00", "", false, k, "", dd)
         val evs = listOf(
-            e("a1", "(A) 도면 수정", 0, "프로젝트 A", "10:00"),
+            e("a1", "(A) 도면 수정", 0, "프로젝트 A", "10:00").copy(items = listOf("지적재조사(난점, 매화정) > 난점은 검수 완료", "웃말어랫말(중로3-144) 우리 계획대로 진행", "", "", "")),
             e("a2", "결재 요청", 0, "업무"),
             e("a3", "(B) 참여기관 협의", 1, "프로젝트 B", "14:00"),
             e("a4", "러닝 5km", 2, "운동", "07:00"),
@@ -435,7 +435,7 @@ class PreviewTest {
             Ev(id, title, if (time.isEmpty()) t.plusDays(plus).toString() else "${t.plusDays(plus)}T$time:00+09:00", "", false, k, "", dd)
         Store.saveKinds(ctx, listOf("프로젝트 A", "프로젝트 B", "업무", "운동", "가족"))
         val evs = listOf(
-            e("a1", "(A) 도면 수정", 0, "프로젝트 A", "10:00"),
+            e("a1", "(A) 도면 수정", 0, "프로젝트 A", "10:00").copy(items = listOf("지적재조사(난점, 매화정) > 난점은 검수 완료", "웃말어랫말(중로3-144) 우리 계획대로 진행", "", "", "")),
             e("a2", "결재 요청 및 최종 검토 회의 준비", 0, "업무"),
             e("a3", "(B) 참여기관 협의", 1, "프로젝트 B", "14:00"),
             e("a4", "러닝 5km", 2, "운동", "07:00"),
@@ -494,7 +494,7 @@ class PreviewTest {
         fun e(id: String, title: String, plus: Long, k: String, time: String = "") =
             Ev(id, title, if (time.isEmpty()) t.plusDays(plus).toString() else "${t.plusDays(plus)}T$time:00+09:00", "", false, k, "", false)
         Store.saveKinds(ctx, listOf("프로젝트 A", "프로젝트 B", "업무", "운동", "가족"))
-        val evs = listOf(e("a1", "(A) 도면 수정", 0, "프로젝트 A", "10:00"), e("a2", "결재 요청 및 검토", 0, "업무"),
+        val evs = listOf(e("a1", "(A) 도면 수정", 0, "프로젝트 A", "10:00").copy(items = listOf("지적재조사(난점, 매화정) > 난점은 검수 완료", "웃말어랫말(중로3-144) 우리 계획대로 진행", "", "", "")), e("a2", "결재 요청 및 검토", 0, "업무"),
             e("a3", "(B) 참여기관 협의", 1, "프로젝트 B", "14:00"), e("a4", "러닝 5km", 2, "운동"), e("a6", "부모님 댁", 5, "가족"),
             e("a7", "(B) 제안서 제출", 9, "프로젝트 B"), e("a8", "(A) 준공 협의", 11, "프로젝트 A"))
         for (ym in listOf(YearMonth.from(t), YearMonth.from(t.plusMonths(1)))) Store.saveCache(ctx, ym, evs)
@@ -550,7 +550,7 @@ class PreviewTest {
         Store.saveKinds(ctx, listOf("프로젝트 A", "프로젝트 B", "업무", "운동", "가족"))
         Store.setTheme(ctx, "notion"); Themes.apply(ctx)
         val evs = listOf(
-            e("a1", "(A) 도면 수정", 0, "프로젝트 A", "10:00"),
+            e("a1", "(A) 도면 수정", 0, "프로젝트 A", "10:00").copy(items = listOf("지적재조사(난점, 매화정) > 난점은 검수 완료", "웃말어랫말(중로3-144) 우리 계획대로 진행", "", "", "")),
             e("a2", "결재 요청 및 최종 검토 회의 준비", 0, "업무"),
             e("a3", "(B) 참여기관 협의", 1, "프로젝트 B", "14:00"),
             e("a4", "러닝 5km", 2, "운동", "07:00"), e("a6", "부모님 댁", 5, "가족"))
@@ -562,8 +562,7 @@ class PreviewTest {
         ) as MainActivity
         inst.runOnMainSync { a.previewSet(YearMonth.from(t), t, evs, true); a.previewError("동기화에 실패했어요 · 인터넷 연결을 확인하세요\n눌러서 다시 시도 (저장된 일정을 대신 보여드려요)") }
         shot("n_main_memo_error")
-        previewBody = "1. **지적재조사(난점, 매화정) > 난점은 검수 완료**\n2. **웃말어랫말(중로3-144) 우리 계획대로 진행**\n   • 협의 일정은 다음 주 확정\n   • 도면 수정본 메일 발송\n3. \n4. "
-        inst.runOnMainSync { showEditor(a, evs[0], t) {} }
+        inst.runOnMainSync { showEditor(a, evs[0].copy(items = listOf("지적재조사(난점, 매화정) > 난점은 검수 완료", "웃말어랫말(중로3-144) 우리 계획대로 진행", "", "", "")), t) {} }
         shot("n_editor_memo")
         inst.uiAutomation.executeShellCommand("input swipe 540 2000 540 500 300").close()
         Thread.sleep(700)
@@ -574,10 +573,8 @@ class PreviewTest {
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         ) as MainActivity
         inst.runOnMainSync { a2.previewSet(YearMonth.from(t), t, evs, true) }
-        previewBody = null
         inst.runOnMainSync { showEditor(a2, null, t) {} }
         shot("n_editor_new")
-        previewBody = null
         inst.runOnMainSync { a2.finish() }
         // 가로 화면
         inst.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_90)

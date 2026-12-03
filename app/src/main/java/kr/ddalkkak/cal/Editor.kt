@@ -200,6 +200,14 @@ fun buildDayRows(act: Activity, box: LinearLayout, date: LocalDate, all: List<Ev
                 setTextColor(C.SUB)
             })
         }
+        for ((i, it) in ev.items.withIndex()) if (it.isNotBlank()) col.addView(TextView(act).apply {
+            text = "${i + 1}. ${it.trim()}"
+            textSize = 12f
+            setTextColor(C.SUB)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(0, act.dp(1), 0, 0)
+        })
         row.addView(col, LinearLayout.LayoutParams(0, WRAP, 1f))
 
         if (ev.kind.isNotEmpty()) {
@@ -302,14 +310,14 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
         setHintTextColor(C.SUB)
         background = null
         setSingleLine(true)
-        textSize = 24f; paint.isFakeBoldText = true
+        textSize = 21f; paint.isFakeBoldText = true
         setText(ev?.title ?: "")
         setSelection(text.length)
-        setPadding(act.dp(2), act.dp(10), act.dp(2), act.dp(8))
+        setPadding(act.dp(2), act.dp(6), act.dp(2), act.dp(6))
     }
     root.addView(etTitle)
     root.addView(View(act).apply { background = rounded(act, C.ACCENT, 2) }, LinearLayout.LayoutParams(act.dp(36), act.dp(3)).apply {
-        leftMargin = act.dp(2); bottomMargin = act.dp(16)
+        leftMargin = act.dp(2); bottomMargin = act.dp(12)
     })
 
     class EdRow(val view: LinearLayout, val value: TextView, val clear: TextView)
@@ -317,19 +325,19 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
         val r = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(act.dp(16), act.dp(14), act.dp(8), act.dp(14))
+            setPadding(act.dp(14), act.dp(8), act.dp(6), act.dp(8))
         }
         if (icon != 0) r.addView(android.widget.ImageView(act).apply {
             setImageResource(icon); setColorFilter(C.ACCENT)
-            background = rounded(act, (C.ACCENT and 0x00ffffff) or 0x26000000, 10)
-            setPadding(act.dp(7), act.dp(7), act.dp(7), act.dp(7))
-        }, LinearLayout.LayoutParams(act.dp(34), act.dp(34)).apply { rightMargin = act.dp(12) })
-        r.addView(TextView(act).apply { text = label; textSize = 13f; setTextColor(C.SUB) }, LinearLayout.LayoutParams(act.dp(if (icon != 0) 58 else 62), WRAP))
-        val v = TextView(act).apply { textSize = 15f; setTextColor(C.TEXT) }
+            background = rounded(act, (C.ACCENT and 0x00ffffff) or 0x26000000, 8)
+            setPadding(act.dp(6), act.dp(6), act.dp(6), act.dp(6))
+        }, LinearLayout.LayoutParams(act.dp(28), act.dp(28)).apply { rightMargin = act.dp(10) })
+        r.addView(TextView(act).apply { text = label; textSize = 13f; setTextColor(C.SUB) }, LinearLayout.LayoutParams(act.dp(if (icon != 0) 46 else 52), WRAP))
+        val v = TextView(act).apply { textSize = 14.5f; setTextColor(C.TEXT) }
         r.addView(v, LinearLayout.LayoutParams(0, WRAP, 1f))
         val x = TextView(act).apply {
             text = "✕"; textSize = 14f; setTextColor(C.SUB)
-            setPadding(act.dp(12), act.dp(2), act.dp(10), act.dp(2))
+            setPadding(act.dp(10), act.dp(2), act.dp(8), act.dp(2))
         }
         r.addView(x)
         return EdRow(r, v, x)
@@ -385,21 +393,21 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
 
     val card = LinearLayout(act).apply {
         orientation = LinearLayout.VERTICAL
-        background = rounded(act, C.SEL, 20)
+        background = rounded(act, C.SEL, 16)
     }
     fun divider() = View(act).apply { setBackgroundColor(C.LINE) }
     card.addView(rStart.view)
-    card.addView(divider(), LinearLayout.LayoutParams(MATCH, 1).apply { leftMargin = act.dp(58); rightMargin = act.dp(14) })
+    card.addView(divider(), LinearLayout.LayoutParams(MATCH, 1).apply { leftMargin = act.dp(52); rightMargin = act.dp(12) })
     card.addView(rEnd.view)
-    card.addView(divider(), LinearLayout.LayoutParams(MATCH, 1).apply { leftMargin = act.dp(58); rightMargin = act.dp(14) })
+    card.addView(divider(), LinearLayout.LayoutParams(MATCH, 1).apply { leftMargin = act.dp(52); rightMargin = act.dp(12) })
     card.addView(rTime.view)
     root.addView(card, LinearLayout.LayoutParams(MATCH, WRAP))
     val quick = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
     val today0 = LocalDate.now()
     for ((lab, dd) in listOf("오늘" to today0, "내일" to today0.plusDays(1), "모레" to today0.plusDays(2), "다음 주" to today0.plusWeeks(1))) {
         quick.addView(TextView(act).apply {
-            text = lab; textSize = 12.5f; setTextColor(C.ACCENT)
-            setPadding(act.dp(13), act.dp(6), act.dp(13), act.dp(6))
+            text = lab; textSize = 12f; setTextColor(C.ACCENT)
+            setPadding(act.dp(11), act.dp(4), act.dp(11), act.dp(4))
             background = rounded(act, (C.ACCENT and 0x00ffffff) or 0x22000000, 16)
             setOnClickListener {
                 start = dd
@@ -409,14 +417,14 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
             }
         }, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = act.dp(6) })
     }
-    root.addView(quick, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = act.dp(10) })
+    root.addView(quick, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = act.dp(8) })
 
     // ── 그룹: 업무 / 개인 + 그룹 칩 ──
     var selKind = ev?.kind ?: ""
     var selType = if (selKind.isNotEmpty()) Store.groupType(act, selKind) else "work"
     root.addView(TextView(act).apply {
         text = "그룹"; textSize = 13f; setTextColor(C.SUB)
-        setPadding(act.dp(4), act.dp(18), 0, act.dp(8))
+        setPadding(act.dp(4), act.dp(14), 0, act.dp(6))
     })
     val seg = LinearLayout(act).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -524,138 +532,34 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
     }
     rebuildGroups()
 
-    // ── 세부 내용 (노션 페이지 본문: 번호 목록 · 글머리 · 체크 · 들여쓰기 위계) ──
-    var bodyOrig = ""
-    var bodyLocked = false
-    var bodyLoaded = ev == null
-    var bodyBusy = false
+    // ── 항목 1~5 (노션의 "1." ~ "5." 글자 속성) ──
     root.addView(TextView(act).apply {
-        text = "세부 내용"; textSize = 13f; setTextColor(C.SUB)
-        setPadding(act.dp(4), act.dp(20), 0, act.dp(8))
+        text = "항목"; textSize = 13f; setTextColor(C.SUB)
+        setPadding(act.dp(4), act.dp(14), 0, act.dp(6))
     })
-    val bodyCard = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; background = rounded(act, C.SEL, 18) }
-    val etBody = EditText(act).apply {
-        hint = "1. 할 일을 한 줄씩 적어 보세요\n    줄을 들여쓰면 하위 항목이 돼요"
-        textSize = 15f
-        setTextColor(C.TEXT); setHintTextColor(C.SUB)
-        background = null
-        setPadding(act.dp(16), act.dp(14), act.dp(16), act.dp(8))
-        minLines = 5; gravity = Gravity.TOP
-        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-        setLineSpacing(0f, 1.18f)
-    }
-    bodyCard.addView(etBody, LinearLayout.LayoutParams(MATCH, WRAP))
-    bodyCard.addView(View(act).apply { setBackgroundColor(C.LINE) }, LinearLayout.LayoutParams(MATCH, 1).apply { leftMargin = act.dp(12); rightMargin = act.dp(12) })
-    val tools = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(act.dp(6), act.dp(4), act.dp(6), act.dp(4)) }
-    bodyCard.addView(tools, LinearLayout.LayoutParams(MATCH, WRAP))
-    root.addView(bodyCard, LinearLayout.LayoutParams(MATCH, WRAP))
-    val bodyNote = TextView(act).apply {
-        textSize = 11.5f; setTextColor(C.SUB); setPadding(act.dp(4), act.dp(6), 0, 0)
-        text = "노션 페이지 본문에 그대로 저장돼요 · 줄마다 한 항목"
-    }
-    root.addView(bodyNote)
-
-    fun bodyEdit(f: (String) -> String) {
-        val t = etBody.text.toString()
-        val a = etBody.selectionStart.coerceAtLeast(0)
-        val b = etBody.selectionEnd.coerceAtLeast(a)
-        val ls = if (a == 0) 0 else t.lastIndexOf('\n', a - 1) + 1
-        var le = t.indexOf('\n', b); if (le < 0) le = t.length
-        val blk = t.substring(ls, le).split("\n").joinToString("\n", transform = f)
-        val nt = renumberBody(t.substring(0, ls) + blk + t.substring(le))
-        bodyBusy = true; etBody.setText(nt); bodyBusy = false
-        etBody.setSelection(minOf(nt.length, ls + blk.length))
-    }
-    fun toolBtn(label: String, desc: String, bold: Boolean = false, onTap: () -> Unit) {
-        tools.addView(TextView(act).apply {
-            text = label; textSize = 15f; gravity = Gravity.CENTER
-            contentDescription = desc
-            setTextColor(C.ACCENT); if (bold) paint.isFakeBoldText = true
-            setPadding(0, act.dp(9), 0, act.dp(9))
-            setOnClickListener { if (etBody.isEnabled) onTap() }
-        }, LinearLayout.LayoutParams(0, WRAP, 1f))
-    }
-    toolBtn("1.", "번호 목록") { bodyEdit { setBodyMark(it, 'n') } }
-    toolBtn("•", "글머리 기호") { bodyEdit { setBodyMark(it, 'b') } }
-    toolBtn("☐", "체크 항목") { bodyEdit { setBodyMark(it, 't') } }
-    toolBtn("→", "들여쓰기") { bodyEdit { if (it.takeWhile { c -> c == ' ' }.length < 6) "   $it" else it } }
-    toolBtn("←", "내어쓰기") { bodyEdit { l -> l.drop(minOf(3, l.takeWhile { c -> c == ' ' }.length)) } }
-    toolBtn("B", "굵게", true) {
-        val a = etBody.selectionStart.coerceAtLeast(0); val b = etBody.selectionEnd.coerceAtLeast(a)
-        val e = etBody.text
-        if (a == b) { e.insert(a, "****"); etBody.setSelection(a + 2) }
-        else { e.insert(b, "**"); e.insert(a, "**"); etBody.setSelection(b + 4) }
-    }
-
-    etBody.addTextChangedListener(object : android.text.TextWatcher {
-        var enterAt = -1
-        override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
-        override fun onTextChanged(s: CharSequence?, st: Int, bef: Int, cnt: Int) {
-            enterAt = if (!bodyBusy && bef == 0 && cnt == 1 && s != null && s[st] == '\n') st else -1
+    val itemsCard = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; background = rounded(act, C.SEL, 16) }
+    val etItems = (0 until 5).map { i ->
+        val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(act.dp(14), 0, act.dp(8), 0) }
+        row.addView(TextView(act).apply {
+            text = "${i + 1}."; textSize = 13f; setTextColor(C.ACCENT); paint.isFakeBoldText = true
+            setPadding(0, act.dp(12), 0, 0)
+        }, LinearLayout.LayoutParams(act.dp(24), WRAP))
+        val et = EditText(act).apply {
+            hint = "비어 있음"
+            textSize = 14.5f
+            setTextColor(C.TEXT); setHintTextColor(C.SUB)
+            background = null
+            setPadding(act.dp(4), act.dp(9), act.dp(6), act.dp(9))
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            maxLines = 4
+            setText(ev?.items?.getOrNull(i) ?: "")
         }
-        override fun afterTextChanged(e: android.text.Editable) {
-            val p = enterAt; enterAt = -1
-            if (p >= 0 && !bodyBusy) {
-                bodyBusy = true
-                try {
-                    val ls = if (p == 0) 0 else e.toString().lastIndexOf('\n', p - 1) + 1
-                    val prev = e.substring(ls, p)
-                    val m = BODY_LINE.matchEntire(prev)
-                    if (m != null) {
-                        val content = m.groups[3]?.value ?: ""
-                        if (content.isBlank()) {
-                            e.delete(ls, p + 1)             // 빈 항목에서 Enter → 목록 끝내기
-                            etBody.setSelection(ls)
-                        } else {
-                            val mk = m.groupValues[2]
-                            val next = when { mk[0].isDigit() -> "${mk.dropLast(1).toInt() + 1}${mk.last()}"; mk == "☑" -> "☐"; else -> mk }
-                            val ins = m.groupValues[1] + next + " "
-                            e.insert(p + 1, ins)
-                            etBody.setSelection(p + 1 + ins.length)
-                        }
-                        val old = e.toString(); val cur = etBody.selectionStart
-                        val nt = renumberBody(old)
-                        if (nt != old) { e.replace(0, e.length, nt); etBody.setSelection(minOf(nt.length, cursorAfterRenumber(old, nt, cur))) }
-                    }
-                } finally { bodyBusy = false }
-            }
-            for (sp in e.getSpans(0, e.length, android.text.style.StyleSpan::class.java)) e.removeSpan(sp)
-            for (sp in e.getSpans(0, e.length, android.text.style.RelativeSizeSpan::class.java)) e.removeSpan(sp)
-            for (m in Regex("\\*\\*(.+?)\\*\\*").findAll(e)) {
-                val a = m.range.first; val z = m.range.last + 1
-                e.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), a, z, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                // ** 표시는 거의 안 보이게 줄인다
-                e.setSpan(android.text.style.RelativeSizeSpan(0.01f), a, a + 2, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                e.setSpan(android.text.style.RelativeSizeSpan(0.01f), z - 2, z, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-        }
-    })
-    fun lockBody(msg: String) {
-        bodyLocked = true
-        etBody.isEnabled = false; etBody.alpha = 0.7f; tools.alpha = 0.35f
-        bodyNote.text = msg
+        row.addView(et, LinearLayout.LayoutParams(0, WRAP, 1f))
+        if (i > 0) itemsCard.addView(View(act).apply { setBackgroundColor(C.LINE) }, LinearLayout.LayoutParams(MATCH, 1).apply { leftMargin = act.dp(14); rightMargin = act.dp(12) })
+        itemsCard.addView(row)
+        et
     }
-    if (ev != null) {
-        val pv = previewBody
-        if (pv != null) { bodyOrig = pv; bodyLoaded = true; etBody.setText(pv) }
-        else {
-            etBody.isEnabled = false; etBody.hint = "본문을 불러오는 중…"; tools.alpha = 0.35f
-            val app1 = act.applicationContext
-            Thread {
-                try {
-                    val bd = Notion.readBody(Store.token(app1), ev.id)
-                    act.runOnUiThread {
-                        bodyOrig = bd.text; bodyLoaded = true
-                        etBody.setText(bd.text); etBody.isEnabled = true; tools.alpha = 1f
-                        etBody.hint = "1. 할 일을 한 줄씩 적어 보세요\n    줄을 들여쓰면 하위 항목이 돼요"
-                        if (bd.locked) lockBody("표·이미지·제목·서식이 있는 본문이라 앱에서는 보기만 해요. 노션에서 수정하세요")
-                    }
-                } catch (x: Exception) {
-                    act.runOnUiThread { etBody.hint = ""; lockBody("본문을 불러오지 못했어요 (${x.message ?: "오류"})") }
-                }
-            }.start()
-        }
-    } else if (previewBody != null) etBody.setText(previewBody)
+    root.addView(itemsCard, LinearLayout.LayoutParams(MATCH, WRAP))
 
     // ── 반복 (새 일정만) · D-day ──
     var repKind = 0          // 0 없음, 1 매일, 2 매주, 3 2주마다, 4 매월
@@ -745,8 +649,7 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
         val app = act.applicationContext
         val typeSel = selType
         val endSnap = end
-        val bodyV = etBody.text.toString()
-        val bodyChanged = ev != null && !bodyLocked && bodyLoaded && bodyV.trim() != bodyOrig.trim()
+        val itemVals = etItems.map { it.text.toString().trim() }
         it.isEnabled = false
         Thread {
             try {
@@ -776,7 +679,7 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
                                 val eStr = if (time.isNotEmpty() || endSnap == null) "" else sd.plusDays(java.time.temporal.ChronoUnit.DAYS.between(start, endSnap)).toString()
                                 var tries = 0
                                 while (true) {
-                                    try { created.add(Notion.create(Store.token(app), Store.db(app), title, sStr, eStr, kind, typeArg, ddArg, if (bodyV.isBlank()) null else bodyV)); break }
+                                    try { created.add(Notion.create(Store.token(app), Store.db(app), title, sStr, eStr, kind, typeArg, ddArg, itemVals.map { v -> if (v.isEmpty()) null else v })); break }
                                     catch (x: Exception) { if (++tries >= 2) throw x; Thread.sleep(900) }
                                 }
                                 i++
@@ -811,11 +714,8 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
                     }
                     batch(0)
                 } else {
-                    Notion.update(Store.token(app), ev.id, title, startStr, endStr, kind, done, typeArg, ddArg)
-                    if (bodyChanged) {
-                        try { Notion.writeBody(Store.token(app), ev.id, bodyV) }
-                        catch (x: Exception) { throw NotionError("일정은 저장했지만 본문은 저장하지 못했어요: " + (x.message ?: "오류")) }
-                    }
+                    Notion.update(Store.token(app), ev.id, title, startStr, endStr, kind, done, typeArg, ddArg,
+                        itemVals.mapIndexed { i, v -> if (v == (ev.items.getOrNull(i) ?: "")) null else v })
                     act.runOnUiThread {
                         dlg.dismiss()
                         onSaved()
@@ -1039,7 +939,8 @@ fun moveOrCopy(act: Activity, ev: Ev, delta: Long, copy: Boolean, onDone: () -> 
     val app = act.applicationContext
     Thread {
         try {
-            if (copy) Notion.create(Store.token(app), Store.db(app), ev.title, startStr, endStr, ev.kind, null, null)
+            if (copy) Notion.create(Store.token(app), Store.db(app), ev.title, startStr, endStr, ev.kind, null, null,
+                ev.items.map { v -> if (v.isEmpty()) null else v })
             else Notion.update(Store.token(app), ev.id, ev.title, startStr, endStr, ev.kind, ev.done)
             act.runOnUiThread {
                 Toast.makeText(act, (if (copy) "복사했습니다 → " else "옮겼습니다 → ") + "${ns.monthValue}/${ns.dayOfMonth}", Toast.LENGTH_SHORT).show()
@@ -1123,51 +1024,6 @@ fun showEventMenu(act: Activity, ev: Ev, date: LocalDate, siblings: List<Ev>, on
     styleDialog(act, dlg)
 }
 
-
-/** 테스트(미리보기)에서 노션 없이 본문 입력칸을 채울 때 쓴다 */
-var previewBody: String? = null
-
-private val BODY_LINE = Regex("^( *)(\\d+[.)]|[-•*]|☐|☑)(?: (.*))?$")
-
-/** 한 줄의 목록 표시를 n(번호)/b(글머리)/t(체크) 로 바꾼다. 같은 종류면 표시를 뗀다 */
-private fun setBodyMark(line: String, kind: Char): String {
-    val m = BODY_LINE.matchEntire(line)
-    val indent = m?.groupValues?.get(1) ?: line.takeWhile { it == ' ' }
-    val content = if (m != null) (m.groups[3]?.value ?: "") else line.trimStart(' ')
-    val cur = when (val mk = m?.groupValues?.get(2) ?: "") { "" -> ' '; "☐", "☑" -> 't'; else -> if (mk[0].isDigit()) 'n' else 'b' }
-    if (cur == kind) return indent + content
-    return indent + when (kind) { 'n' -> "1. "; 'b' -> "• "; else -> "☐ " } + content
-}
-
-/** 번호 목록의 숫자를 단계별로 1,2,3… 다시 매긴다(노션이 자동으로 매기는 방식과 같게) */
-private fun renumberBody(text: String): String {
-    val cnt = IntArray(3)
-    return text.split("\n").joinToString("\n") { line ->
-        val m = BODY_LINE.matchEntire(line)
-        val lv = minOf(2, (m?.groupValues?.get(1) ?: line.takeWhile { it == ' ' }).length / 3)
-        val mk = m?.groupValues?.get(2) ?: ""
-        if (mk.isNotEmpty() && mk[0].isDigit()) {
-            cnt[lv]++
-            for (i in lv + 1..2) cnt[i] = 0
-            m!!.groupValues[1] + cnt[lv] + mk.last() + (if (m.groups[3] != null) " " + m.groups[3]!!.value else " ")
-        } else {
-            for (i in lv..2) cnt[i] = 0
-            line
-        }
-    }
-}
-
-private fun cursorAfterRenumber(old: String, new: String, cur: Int): Int {
-    val c = cur.coerceIn(0, old.length)
-    val li = old.substring(0, c).count { it == '\n' }
-    val oStart = if (c == 0) 0 else old.lastIndexOf('\n', c - 1) + 1
-    val col = c - oStart
-    val oLines = old.split("\n"); val nLines = new.split("\n")
-    val nStart = nLines.take(li).sumOf { it.length + 1 }
-    val atEnd = li < oLines.size && col >= oLines[li].length
-    val nl = nLines.getOrNull(li) ?: ""
-    return nStart + if (atEnd) nl.length else minOf(col, nl.length)
-}
 
 /** 칸이 모자라면 다음 줄로 넘어가는 칩 배치 */
 class FlowLayout(c: Context) : ViewGroup(c) {
