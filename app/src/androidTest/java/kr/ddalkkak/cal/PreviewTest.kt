@@ -540,6 +540,45 @@ class PreviewTest {
         Themes.apply(ctx)
     }
 
+    /** 메모/장소 · 안내 카드 · 가로 화면 */
+    @Test
+    fun makeBatchScreens() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val t = java.time.LocalDate.now()
+        fun e(id: String, title: String, plus: Long, k: String, time: String = "", memo: String = "", place: String = "") =
+            Ev(id, title, if (time.isEmpty()) t.plusDays(plus).toString() else "${t.plusDays(plus)}T$time:00+09:00", "", false, k, "", false, memo, place)
+        Store.saveKinds(ctx, listOf("프로젝트 A", "프로젝트 B", "업무", "운동", "가족"))
+        Store.setTheme(ctx, "notion"); Themes.apply(ctx)
+        val evs = listOf(
+            e("a1", "(A) 도면 수정", 0, "프로젝트 A", "10:00", "시청 담당자에게 수정본 메일로 먼저 보내고 확인받기", "고양시청 3층 회의실"),
+            e("a2", "결재 요청 및 최종 검토 회의 준비", 0, "업무"),
+            e("a3", "(B) 참여기관 협의", 1, "프로젝트 B", "14:00", "", "LH 본사"),
+            e("a4", "러닝 5km", 2, "운동", "07:00"), e("a6", "부모님 댁", 5, "가족"))
+        for (ym in listOf(YearMonth.from(t), YearMonth.from(t.plusMonths(1)))) Store.saveCache(ctx, ym, evs)
+        Store.saveDdays(ctx, emptyList())
+        val a = inst.startActivitySync(
+            android.content.Intent(ctx, MainActivity::class.java).putExtra("preview", true)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as MainActivity
+        inst.runOnMainSync { a.previewSet(YearMonth.from(t), t, evs, true); a.previewError("동기화에 실패했어요 · 인터넷 연결을 확인하세요\n눌러서 다시 시도 (저장된 일정을 대신 보여드려요)") }
+        shot("n_main_memo_error")
+        inst.runOnMainSync { showEditor(a, evs[0], t) {} }
+        shot("n_editor_memo")
+        inst.runOnMainSync { a.finish() }
+        // 가로 화면
+        inst.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_90)
+        Thread.sleep(800)
+        val b = inst.startActivitySync(
+            android.content.Intent(ctx, MainActivity::class.java).putExtra("preview", true)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as MainActivity
+        inst.runOnMainSync { b.previewSet(YearMonth.from(t), t, evs, true) }
+        shot("n_landscape")
+        inst.runOnMainSync { b.finish() }
+        inst.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_0)
+        Thread.sleep(500)
+    }
+
     /** PC 딸깍용 음력 표: 한국식 음력(단기력)의 달 시작일을 2019-12 ~ 2061-01 범위로 내보낸다 */
     @Test
     fun dumpLunarTable() {
