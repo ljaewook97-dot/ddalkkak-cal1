@@ -79,6 +79,8 @@ class PreviewTest {
 
     private fun renderAll() {
         widget(340, 560, "widget_tall")
+        widget(280, 460, "widget_narrow")
+        widget(230, 420, "widget_xnarrow")
         widget(300, 300, "widget_small")
         widget(340, 480, "widget_op40_bright", 40, true)
         widget(340, 480, "widget_op0_bright", 0, true)
