@@ -510,6 +510,11 @@ class PreviewTest {
         inst.runOnMainSync { a.openMenu() }
         shot("s_menu")
         inst.runOnMainSync { a.finish() }
+        val st = inst.startActivitySync(
+            android.content.Intent(ctx, StyleActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as StyleActivity
+        shot("s_style_screen")
+        inst.runOnMainSync { st.finish() }
         Store.setChipStyle(ctx, "solid"); Store.setLabelPalette(ctx, "theme"); Store.setAccentPick(ctx, "theme")
         Themes.apply(ctx)
         val b = inst.startActivitySync(

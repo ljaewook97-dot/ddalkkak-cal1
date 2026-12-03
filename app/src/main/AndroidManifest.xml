@@ -25,6 +25,10 @@
         </activity>
 
         <activity
+            android:name=".StyleActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".SearchActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
