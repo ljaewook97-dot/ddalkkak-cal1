@@ -426,6 +426,66 @@ class PreviewTest {
         Store.setTheme(ctx, "notion")
     }
 
+    /** 디자인 2차 확인: 새 테마(밝은/어두운), 시트 메뉴, 빈 날, 위젯 카드 */
+    @Test
+    fun makeDesignScreens() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val t = java.time.LocalDate.now()
+        fun e(id: String, title: String, plus: Long, k: String, time: String = "", dd: Boolean = false) =
+            Ev(id, title, if (time.isEmpty()) t.plusDays(plus).toString() else "${t.plusDays(plus)}T$time:00+09:00", "", false, k, "", dd)
+        Store.saveKinds(ctx, listOf("프로젝트 A", "프로젝트 B", "업무", "운동", "가족"))
+        val evs = listOf(
+            e("a1", "(A) 도면 수정", 0, "프로젝트 A", "10:00"),
+            e("a2", "결재 요청 및 최종 검토 회의 준비", 0, "업무"),
+            e("a3", "(B) 참여기관 협의", 1, "프로젝트 B", "14:00"),
+            e("a4", "러닝 5km", 2, "운동", "07:00"),
+            e("a5", "(A) 중간보고", 3, "프로젝트 A", "", true),
+            e("a6", "부모님 댁", 5, "가족"),
+            e("a7", "(B) 제안서 제출", 9, "프로젝트 B", "", true),
+            e("a8", "(A) 준공 협의", 24, "프로젝트 A", "", true)
+        )
+        val dd = evs.filter { it.dday }
+        for (ym in listOf(YearMonth.from(t), YearMonth.from(t.plusMonths(1)))) Store.saveCache(ctx, ym, evs)
+        Store.saveDdays(ctx, dd)
+        for (key in listOf("paper", "forest")) {
+            Store.setTheme(ctx, key)
+            Themes.apply(ctx)
+            val a = inst.startActivitySync(
+                android.content.Intent(ctx, MainActivity::class.java).putExtra("preview", true)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            ) as MainActivity
+            inst.runOnMainSync { a.previewSet(YearMonth.from(t), t, evs, true); a.previewDdays(dd) }
+            shot("d_${key}_main")
+            if (key == "paper") {
+                inst.runOnMainSync { showEditor(a, null, t) {} }
+                shot("d_paper_editor")
+            } else {
+                inst.runOnMainSync { a.previewSet(YearMonth.from(t), t.plusDays(12), evs, true) }
+                shot("d_forest_empty")
+                inst.runOnMainSync { a.openMenu() }
+                shot("d_menu")
+                inst.runOnMainSync { showThemePicker(a) }
+                shot("d_themes")
+            }
+            inst.runOnMainSync { a.finish() }
+            inst.runOnMainSync {
+                val parent = FrameLayout(ctx)
+                val rvD = buildDday(ctx, 1, "", "", 85, false)
+                val vD = rvD.apply(ctx, parent)
+                val lst = vD.findViewById<android.widget.ListView>(R.id.dd_list)
+                val holder = lst.parent as android.view.ViewGroup
+                val idx = holder.indexOfChild(lst); holder.removeView(lst)
+                val ll = android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.VERTICAL }
+                ddayItems(ctx, 1).forEach { ev -> ll.addView(ddayRow(ctx, ev, t).apply(ctx, ll)) }
+                holder.addView(ll, idx, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
+                parent.addView(vD, FrameLayout.LayoutParams(-1, -1))
+                save(parent, 250, 190, "d_${key}_widget_dday")
+            }
+        }
+        Store.setTheme(ctx, "notion")
+        Themes.apply(ctx)
+    }
+
     /** PC 딸깍용 음력 표: 한국식 음력(단기력)의 달 시작일을 2019-12 ~ 2061-01 범위로 내보낸다 */
     @Test
     fun dumpLunarTable() {
