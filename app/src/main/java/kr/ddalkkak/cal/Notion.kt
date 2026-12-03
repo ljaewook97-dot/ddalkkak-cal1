@@ -22,6 +22,7 @@ object Notion {
     const val P_DONE = "완료"
     const val P_KIND = "구분"
     const val P_TYPE = "분류"
+    const val P_DDAY = "D-day"
     fun typeName(t: String) = if (t == "personal") "개인" else "업무"
 
     private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
@@ -79,7 +80,8 @@ object Notion {
         val tn = props.optJSONObject(P_TYPE)?.optJSONObject("select")?.optString("name", "") ?: ""
         val type = when (tn) { "개인" -> "personal"; "업무" -> "work"; else -> "" }
         val title = sb.toString().ifEmpty { "(제목 없음)" }
-        return Ev(page.getString("id"), title, start, end, done, kind, type)
+        val dday = props.optJSONObject(P_DDAY)?.optBoolean("checkbox", false) ?: false
+        return Ev(page.getString("id"), title, start, end, done, kind, type, dday)
     }
 
     fun query(token: String, db: String, from: String, to: String): List<Ev> {
@@ -108,7 +110,7 @@ object Notion {
         return out
     }
 
-    private fun props(title: String, start: String, end: String, kind: String, done: Boolean?, type: String?): JSONObject {
+    private fun props(title: String, start: String, end: String, kind: String, done: Boolean?, type: String?, dday: Boolean? = null): JSONObject {
         val p = JSONObject()
         p.put(
             P_TITLE,
@@ -123,18 +125,19 @@ object Notion {
         )
         if (done != null) p.put(P_DONE, JSONObject().put("checkbox", done))
         if (type != null) p.put(P_TYPE, JSONObject().put("select", JSONObject().put("name", typeName(type))))
+        if (dday != null) p.put(P_DDAY, JSONObject().put("checkbox", dday))
         return p
     }
 
-    fun create(token: String, db: String, title: String, start: String, end: String, kind: String, type: String? = null) {
+    fun create(token: String, db: String, title: String, start: String, end: String, kind: String, type: String? = null, dday: Boolean? = null) {
         val body = JSONObject()
             .put("parent", JSONObject().put("database_id", dbPath(db)))
-            .put("properties", props(title, start, end, kind, false, type))
+            .put("properties", props(title, start, end, kind, false, type, dday))
         call(token, "POST", "/pages", body)
     }
 
-    fun update(token: String, id: String, title: String, start: String, end: String, kind: String, done: Boolean, type: String? = null) {
-        call(token, "PATCH", "/pages/${dbPath(id)}", JSONObject().put("properties", props(title, start, end, kind, done, type)))
+    fun update(token: String, id: String, title: String, start: String, end: String, kind: String, done: Boolean, type: String? = null, dday: Boolean? = null) {
+        call(token, "PATCH", "/pages/${dbPath(id)}", JSONObject().put("properties", props(title, start, end, kind, done, type, dday)))
     }
 
     fun setDone(token: String, id: String, done: Boolean) {
@@ -173,6 +176,56 @@ object Notion {
         val body = JSONObject().put("properties", JSONObject().put(P_TYPE, JSONObject().put("select", JSONObject().put("options", opts))))
         call(token, "PATCH", "/databases/${dbPath(db)}", body)
         return true
+    }
+
+    /** DB 에 "D-day" 체크박스 속성이 없으면 만든다 */
+    fun ensureDdayProp(token: String, db: String): Boolean {
+        val res = call(token, "GET", "/databases/${dbPath(db)}")
+        val ex = res.optJSONObject("properties")?.optJSONObject(P_DDAY)
+        if (ex != null) return ex.optString("type") == "checkbox"
+        call(token, "PATCH", "/databases/${dbPath(db)}", JSONObject().put("properties", JSONObject().put(P_DDAY, JSONObject().put("checkbox", JSONObject()))))
+        return true
+    }
+
+    /** D-day 로 표시했고 아직 안 끝난(오늘 이후) 일정, 가까운 순 */
+    fun queryDday(token: String, db: String): List<Ev> {
+        val filter = JSONObject().put("and", JSONArray()
+            .put(JSONObject().put("property", P_DDAY).put("checkbox", JSONObject().put("equals", true)))
+            .put(JSONObject().put("property", P_DATE).put("date", JSONObject().put("on_or_after", java.time.LocalDate.now().toString()))))
+        val body = JSONObject().put("page_size", 30).put("filter", filter)
+            .put("sorts", JSONArray().put(JSONObject().put("property", P_DATE).put("direction", "ascending")))
+        val arr = call(token, "POST", "/databases/${dbPath(db)}/query", body).optJSONArray("results") ?: JSONArray()
+        return (0 until arr.length()).mapNotNull { parse(arr.getJSONObject(it)) }
+    }
+
+    /** 제목·그룹·날짜로 찾기. text 가 날짜(2026-12-03, 12/3, 12.3)이면 그 날 일정도 함께 */
+    fun search(token: String, db: String, text: String, kinds: List<String>): List<Ev> {
+        val or = JSONArray()
+        or.put(JSONObject().put("property", P_TITLE).put("title", JSONObject().put("contains", text)))
+        for (k in kinds) if (k.contains(text, true)) or.put(JSONObject().put("property", P_KIND).put("select", JSONObject().put("equals", k)))
+        parseDay(text)?.let { d -> or.put(JSONObject().put("property", P_DATE).put("date", JSONObject().put("equals", d.toString()))) }
+        val out = ArrayList<Ev>()
+        var cursor: String? = null
+        do {
+            val body = JSONObject().put("page_size", 100).put("filter", JSONObject().put("or", or))
+                .put("sorts", JSONArray().put(JSONObject().put("property", P_DATE).put("direction", "descending")))
+            if (cursor != null) body.put("start_cursor", cursor)
+            val res = call(token, "POST", "/databases/${dbPath(db)}/query", body)
+            val arr = res.optJSONArray("results") ?: JSONArray()
+            for (i in 0 until arr.length()) parse(arr.getJSONObject(i))?.let { out.add(it) }
+            cursor = if (res.optBoolean("has_more", false) && out.size < 200) res.optString("next_cursor", "") else null
+            if (cursor != null && cursor.isEmpty()) cursor = null
+        } while (cursor != null)
+        return out
+    }
+
+    fun parseDay(s: String): java.time.LocalDate? {
+        val t = s.trim()
+        try { return java.time.LocalDate.parse(t) } catch (e: Exception) {}
+        val m = Regex("^(?:(\\d{4})[./-])?(\\d{1,2})[./-](\\d{1,2})$").find(t) ?: return null
+        return try {
+            java.time.LocalDate.of(m.groupValues[1].ifEmpty { java.time.LocalDate.now().year.toString() }.toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())
+        } catch (e: Exception) { null }
     }
 
     /** 한 그룹의 모든 일정에 같은 "분류"를 적어 둔다. 바꾼 개수를 돌려준다 */
@@ -222,6 +275,7 @@ object Repo {
         // 노션에 적힌 "분류"로 이 폰의 그룹 분류를 맞춘다 (앱을 다시 깔아도 복원)
         for (e in list) if (e.kind.isNotEmpty() && e.type.isNotEmpty() && Store.groupType(ctx, e.kind) != e.type) Store.setGroupType(ctx, e.kind, e.type)
         Store.saveCache(ctx, ym, list)
+        try { Store.saveDdays(ctx, Notion.queryDday(tok, Store.db(ctx))) } catch (e: Exception) { /* D-day 속성이 아직 없으면 무시 */ }
         return list
     }
 

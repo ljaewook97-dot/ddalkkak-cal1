@@ -15,7 +15,8 @@ data class Ev(
     val end: String,
     val done: Boolean,
     val kind: String,
-    val type: String = ""          // 노션 "분류" 속성: work / personal / 빈 값
+    val type: String = "",         // 노션 "분류" 속성: work / personal / 빈 값
+    val dday: Boolean = false      // 노션 "D-day" 체크
 ) {
     val startDay: LocalDate get() = LocalDate.parse(start.substring(0, 10))
     val endDay: LocalDate get() = if (end.length >= 10) LocalDate.parse(end.substring(0, 10)) else startDay
@@ -24,11 +25,11 @@ data class Ev(
     fun covers(d: LocalDate): Boolean = !d.isBefore(startDay) && !d.isAfter(endDay)
 
     fun toJson(): JSONObject =
-        JSONObject().put("id", id).put("t", title).put("s", start).put("e", end).put("d", done).put("k", kind).put("y", type)
+        JSONObject().put("id", id).put("t", title).put("s", start).put("e", end).put("d", done).put("k", kind).put("y", type).put("dd", dday)
 
     companion object {
         fun fromJson(o: JSONObject): Ev =
-            Ev(o.getString("id"), o.getString("t"), o.getString("s"), o.optString("e", ""), o.optBoolean("d"), o.optString("k", ""), o.optString("y", ""))
+            Ev(o.getString("id"), o.getString("t"), o.getString("s"), o.optString("e", ""), o.optBoolean("d"), o.optString("k", ""), o.optString("y", ""), o.optBoolean("dd", false))
     }
 }
 
@@ -153,6 +154,21 @@ object Store {
         p(c).edit().putString("wt_$id", type).putString("wk_$id", kind).apply()
     }
 
+    /** D-day 로 표시한 앞으로의 일정(노션에서 받아 둔 목록) */
+    fun ddays(c: Context): List<Ev> {
+        val s = p(c).getString("ddays", null) ?: return emptyList()
+        return try {
+            val a = JSONArray(s)
+            (0 until a.length()).map { Ev.fromJson(a.getJSONObject(it)) }
+        } catch (e: Exception) { emptyList() }
+    }
+    fun saveDdays(c: Context, l: List<Ev>) {
+        val a = JSONArray(); l.forEach { a.put(it.toJson()) }
+        p(c).edit().putString("ddays", a.toString()).apply()
+    }
+    fun ddayOk(c: Context): Boolean = p(c).getBoolean("ddayok", false)
+    fun setDdayOk(c: Context, v: Boolean) { p(c).edit().putBoolean("ddayok", v).apply() }
+
     fun appType(c: Context): String = p(c).getString("ftype", "") ?: ""
     fun setAppType(c: Context, t: String) { p(c).edit().putString("ftype", t).apply() }
 
@@ -190,7 +206,7 @@ object Store {
     fun save(c: Context, token: String, dbText: String) {
         val m = Regex("[0-9a-fA-F]{32}").find(dbText.replace("-", ""))
         val db = m?.value?.lowercase() ?: ""
-        p(c).edit().putString("token", token.trim()).putString("db", db).remove("typeok").apply()
+        p(c).edit().putString("token", token.trim()).putString("db", db).remove("typeok").remove("ddayok").apply()
     }
 
     fun saveCache(c: Context, ym: YearMonth, list: List<Ev>) {
@@ -279,4 +295,11 @@ fun filterEvents(ctx: Context, list: List<Ev>, type: String, kind: String): List
     kind.isNotEmpty() -> list.filter { it.kind == kind }
     type.isNotEmpty() -> list.filter { evType(ctx, it) == type }
     else -> list
+}
+
+
+/** 남은 날수 표시: D-3 / D-DAY / D+2 */
+fun ddayLabel(d: LocalDate, today: LocalDate = LocalDate.now()): String {
+    val n = java.time.temporal.ChronoUnit.DAYS.between(today, d)
+    return when { n == 0L -> "D-DAY"; n > 0 -> "D-$n"; else -> "D+${-n}" }
 }

@@ -134,6 +134,7 @@ object WidgetUpdater {
         Thread {
             try {
                 Repo.fetchSync(app, Store.widgetYm(app))
+                if (Store.widgetYm(app) != YearMonth.now()) Repo.fetchSync(app, YearMonth.now())
                 Store.setWidgetErr(app, false)
             } catch (e: Exception) {
                 Store.setWidgetErr(app, Store.token(app).isNotEmpty())
@@ -144,6 +145,11 @@ object WidgetUpdater {
     }
 
     fun render(ctx: Context) {
+        renderMonth(ctx)
+        try { renderAgenda(ctx); renderDday(ctx) } catch (e: Exception) { /* 보조 위젯 실패가 월 위젯을 막지 않게 */ }
+    }
+
+    private fun renderMonth(ctx: Context) {
         val mgr = AppWidgetManager.getInstance(ctx)
         val ids = mgr.getAppWidgetIds(ComponentName(ctx, CalendarWidget::class.java))
         if (ids.isEmpty()) return
@@ -210,4 +216,161 @@ object WidgetUpdater {
         }
         return rv
     }
+}
+
+
+/** 오늘부터 일주일 일정을 목록으로 보여 주는 위젯 */
+class AgendaWidget : AppWidgetProvider() {
+    override fun onEnabled(context: Context) { SyncJobService.schedule(context) }
+    override fun onUpdate(context: Context, m: AppWidgetManager, ids: IntArray) {
+        SyncJobService.schedule(context)
+        WidgetUpdater.render(context)
+        WidgetUpdater.fetchAsync(context, goAsync())
+    }
+    override fun onDeleted(context: Context, ids: IntArray) { for (id in ids) Store.clearWidgetOpacity(context, id) }
+    override fun onAppWidgetOptionsChanged(context: Context, m: AppWidgetManager, id: Int, o: android.os.Bundle) { WidgetUpdater.render(context) }
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == WidgetUpdater.ACT_REFRESH) { WidgetUpdater.fetchAsync(context, goAsync()) } else super.onReceive(context, intent)
+    }
+}
+
+/** D-day 로 표시한 일정의 남은 날을 크게 보여 주는 위젯 */
+class DdayWidget : AppWidgetProvider() {
+    override fun onEnabled(context: Context) { SyncJobService.schedule(context) }
+    override fun onUpdate(context: Context, m: AppWidgetManager, ids: IntArray) {
+        SyncJobService.schedule(context)
+        WidgetUpdater.render(context)
+        WidgetUpdater.fetchAsync(context, goAsync())
+    }
+    override fun onDeleted(context: Context, ids: IntArray) { for (id in ids) Store.clearWidgetOpacity(context, id) }
+}
+
+/** 오늘부터 7일간(오늘 이전의 안 끝난 일정은 제외) 일정, 날짜 → 시간 순 */
+fun agendaEvents(ctx: Context, type: String, kind: String, days: Int = 7): List<Pair<LocalDate, Ev>> {
+    val today = LocalDate.now()
+    val ymL = listOf(YearMonth.from(today), YearMonth.from(today.plusDays(days.toLong())), YearMonth.from(today.minusDays(1))).distinct()
+    val all = ymL.flatMap { Store.loadCache(ctx, it) }.distinctBy { it.id }
+    val list = filterEvents(ctx, all, type, kind).filter { !it.done }
+    val out = ArrayList<Pair<LocalDate, Ev>>()
+    for (i in 0 until days) {
+        val d = today.plusDays(i.toLong())
+        // 여러 날 일정은 첫날과 오늘에만 보인다
+        for (e in sortDay(ctx, d, list.filter { it.covers(d) && (it.startDay == d || i == 0) })) out.add(d to e)
+    }
+    return out
+}
+
+fun agendaDayLabel(d: LocalDate): String {
+    val t = LocalDate.now()
+    return when (d) {
+        t -> "오늘"
+        t.plusDays(1) -> "내일"
+        else -> "${d.monthValue}/${d.dayOfMonth} " + d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.KOREAN)
+    }
+}
+
+private fun WidgetUpdater.bgAndHeader(ctx: Context, rv: RemoteViews, id: Int, opacity: Int, title: String, err: Boolean) {
+    rv.setInt(R.id.w_bg, "setColorFilter", C.BG)
+    rv.setInt(R.id.w_bg, "setImageAlpha", (opacity.coerceIn(0, 100) * 255 / 100))
+    rv.setTextColor(R.id.w_title, C.TEXT)
+    for (iid in intArrayOf(R.id.w_add, R.id.w_cfg)) rv.setInt(iid, "setColorFilter", C.TEXT)
+    rv.setTextViewText(R.id.w_title, title)
+    rv.setTextViewText(R.id.w_status, if (err) "!" else "")
+    val fl = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    rv.setOnClickPendingIntent(R.id.w_cfg, PendingIntent.getActivity(ctx, 200 + id,
+        Intent(ctx, WidgetConfigActivity::class.java).setData(Uri.parse("ddcal://cfg/$id"))
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), fl))
+    rv.setOnClickPendingIntent(R.id.w_add, PendingIntent.getActivity(ctx, 300 + id,
+        Intent(ctx, MainActivity::class.java).setData(Uri.parse("ddcal://day/${LocalDate.now()}/add"))
+            .putExtra("date", LocalDate.now().toString()).putExtra("add", true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), fl))
+}
+
+private fun dayPending(ctx: Context, d: LocalDate, code: Int): PendingIntent =
+    PendingIntent.getActivity(ctx, code,
+        Intent(ctx, MainActivity::class.java).setData(Uri.parse("ddcal://day/$d/view"))
+            .putExtra("date", d.toString()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+fun WidgetUpdater.renderAgenda(ctx: Context) {
+    val mgr = AppWidgetManager.getInstance(ctx)
+    val ids = mgr.getAppWidgetIds(ComponentName(ctx, AgendaWidget::class.java))
+    if (ids.isEmpty()) return
+    Themes.apply(ctx)
+    for (id in ids) {
+        val h = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).let { if (it <= 0) 200 else it }
+        val rv = buildAgenda(ctx, id, Store.widgetType(ctx, id), Store.widgetKind(ctx, id), Store.widgetOpacity(ctx, id), Store.widgetErr(ctx), ((h - 50) / 26).coerceIn(2, 9))
+        mgr.updateAppWidget(id, rv)
+    }
+}
+
+fun buildAgenda(ctx: Context, id: Int, type: String, kind: String, opacity: Int, err: Boolean, maxRows: Int): RemoteViews {
+    val rv = RemoteViews(ctx.packageName, R.layout.widget_agenda)
+    val suffix = if (kind.isNotEmpty()) " · $kind" else if (type.isNotEmpty()) " · " + Notion.typeName(type) else ""
+    WidgetUpdater.bgAndHeader(ctx, rv, id, opacity, "다가오는 일정$suffix", err)
+    val items = agendaEvents(ctx, type, kind)
+    val rowIds = intArrayOf(R.id.ag_0, R.id.ag_1, R.id.ag_2, R.id.ag_3, R.id.ag_4, R.id.ag_5, R.id.ag_6, R.id.ag_7, R.id.ag_8)
+    rv.setViewVisibility(R.id.ag_empty, if (items.isEmpty()) View.VISIBLE else View.GONE)
+    rv.setTextViewText(R.id.ag_empty, "7일 안에 일정이 없어요")
+    rv.setTextColor(R.id.ag_empty, C.SUB)
+    var lastDay: LocalDate? = null
+    for ((i, rid) in rowIds.withIndex()) {
+        if (i >= maxRows || i >= items.size) { rv.setViewVisibility(rid, View.GONE); continue }
+        val (d, e) = items[i]
+        val sb = SpannableStringBuilder()
+        if (d != lastDay) {
+            val lab = agendaDayLabel(d) + "  "
+            sb.append(lab)
+            val hol = d.dayOfWeek.value == 7 || Holidays.isHoliday(d)
+            sb.setSpan(ForegroundColorSpan(if (d == LocalDate.now()) C.ACCENT else if (hol) C.RED else C.SUB), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(StyleSpan(Typeface.BOLD), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            lastDay = d
+        } else sb.append("        ")
+        val s0 = sb.length
+        sb.append("● ")
+        sb.setSpan(ForegroundColorSpan(kindColor(e.kind)), s0, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val s1 = sb.length
+        sb.append((if (e.time.isNotEmpty()) e.time + " " else "") + stripPrefix(e.title))
+        sb.setSpan(ForegroundColorSpan(C.TEXT), s1, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        rv.setViewVisibility(rid, View.VISIBLE)
+        rv.setTextViewText(rid, sb)
+        rv.setOnClickPendingIntent(rid, dayPending(ctx, d, 400 + id * 10 + i))
+    }
+    return rv
+}
+
+fun WidgetUpdater.renderDday(ctx: Context) {
+    val mgr = AppWidgetManager.getInstance(ctx)
+    val ids = mgr.getAppWidgetIds(ComponentName(ctx, DdayWidget::class.java))
+    if (ids.isEmpty()) return
+    Themes.apply(ctx)
+    for (id in ids) {
+        val h = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).let { if (it <= 0) 120 else it }
+        mgr.updateAppWidget(id, buildDday(ctx, id, Store.widgetType(ctx, id), Store.widgetKind(ctx, id), Store.widgetOpacity(ctx, id), Store.widgetErr(ctx), ((h - 44) / 44).coerceIn(1, 4)))
+    }
+}
+
+fun buildDday(ctx: Context, id: Int, type: String, kind: String, opacity: Int, err: Boolean, maxRows: Int): RemoteViews {
+    val rv = RemoteViews(ctx.packageName, R.layout.widget_dday)
+    val suffix = if (kind.isNotEmpty()) " · $kind" else if (type.isNotEmpty()) " · " + Notion.typeName(type) else ""
+    WidgetUpdater.bgAndHeader(ctx, rv, id, opacity, "D-day$suffix", err)
+    val today = LocalDate.now()
+    val items = filterEvents(ctx, Store.ddays(ctx), type, kind).filter { !it.done && !it.startDay.isBefore(today) }.sortedBy { it.startDay }
+    rv.setViewVisibility(R.id.dd_empty, if (items.isEmpty()) View.VISIBLE else View.GONE)
+    rv.setTextViewText(R.id.dd_empty, "일정을 길게 눌러 ‘D-day 로 표시’를 고르세요")
+    rv.setTextColor(R.id.dd_empty, C.SUB)
+    val r = intArrayOf(R.id.dd_r0, R.id.dd_r1, R.id.dd_r2, R.id.dd_r3)
+    val l = intArrayOf(R.id.dd_l0, R.id.dd_l1, R.id.dd_l2, R.id.dd_l3)
+    val t = intArrayOf(R.id.dd_t0, R.id.dd_t1, R.id.dd_t2, R.id.dd_t3)
+    for (i in 0 until 4) {
+        if (i >= maxRows || i >= items.size) { rv.setViewVisibility(r[i], View.GONE); continue }
+        val e = items[i]
+        rv.setViewVisibility(r[i], View.VISIBLE)
+        rv.setTextViewText(l[i], ddayLabel(e.startDay, today))
+        rv.setTextColor(l[i], if (e.startDay == today) C.RED else C.ACCENT)
+        rv.setTextViewText(t[i], stripPrefix(e.title))
+        rv.setTextColor(t[i], C.TEXT)
+        rv.setOnClickPendingIntent(r[i], dayPending(ctx, e.startDay, 500 + id * 10 + i))
+    }
+    return rv
 }

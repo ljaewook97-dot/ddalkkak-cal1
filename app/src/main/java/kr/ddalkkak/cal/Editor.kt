@@ -424,6 +424,47 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
     }
     rebuildGroups()
 
+    // ── 반복 (새 일정만) · D-day ──
+    var repKind = 0          // 0 없음, 1 매일, 2 매주, 3 2주마다, 4 매월
+    var repCount = 4
+    val repNames = arrayOf("반복 안 함", "매일", "매주", "2주마다", "매월")
+    var ddayOn = ev?.dday ?: false
+    if (ev == null) {
+        val rRep = edRow("반복").also { it.clear.visibility = View.GONE; it.view.background = rounded(act, C.SEL, 16) }
+        fun repRefresh() {
+            rRep.value.text = if (repKind == 0) "안 함" else "${repNames[repKind]} · ${repCount}번"
+            rRep.value.setTextColor(if (repKind == 0) C.SUB else C.ACCENT)
+        }
+        rRep.view.setOnClickListener {
+            val d = dialogBuilder(act).setCustomTitle(titleView(act, "반복"))
+                .setItems(repNames) { _, w ->
+                    repKind = w; repRefresh()
+                    if (w != 0) {
+                        val counts = intArrayOf(2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 26, 52)
+                        val d2 = dialogBuilder(act).setCustomTitle(titleView(act, "몇 번 만들까요?"))
+                            .setItems(counts.map { "${it}번 (처음 일정 포함)" }.toTypedArray()) { _, i -> repCount = counts[i]; repRefresh() }
+                            .create()
+                        d2.show(); styleDialog(act, d2)
+                    }
+                }.create()
+            d.show(); styleDialog(act, d)
+        }
+        repRefresh()
+        root.addView(rRep.view, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(14) })
+        root.addView(TextView(act).apply {
+            text = "반복은 노션에 같은 일정을 여러 개 만드는 방식이에요"
+            textSize = 11f; setTextColor(C.SUB); setPadding(act.dp(4), act.dp(4), 0, 0)
+        })
+    }
+    val cbDday = CheckBox(act).apply {
+        text = "D-day 로 표시 (남은 날을 크게 보여줘요)"
+        isChecked = ddayOn
+        setTextColor(C.TEXT)
+        setButtonDrawable(R.drawable.cb_round)
+        setPadding(act.dp(10), act.dp(10), 0, act.dp(10))
+    }
+    root.addView(cbDday, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = act.dp(10) })
+
     val cbDone = CheckBox(act).apply {
         text = "완료"
         isChecked = ev?.done ?: false
@@ -457,6 +498,7 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
         val done = cbDone.isChecked
         val app = act.applicationContext
         val typeSel = selType
+        val endSnap = end
         it.isEnabled = false
         Thread {
             try {
@@ -464,8 +506,24 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
                     Notion.ensureTypeProp(Store.token(app), Store.db(app)).also { ok -> if (ok) Store.setTypeOk(app, true) }
                 } catch (x: Exception) { false }
                 val typeArg = if (typeOk) typeSel else null
-                if (ev == null) Notion.create(Store.token(app), Store.db(app), title, startStr, endStr, kind, typeArg)
-                else Notion.update(Store.token(app), ev.id, title, startStr, endStr, kind, done, typeArg)
+                val wantD = cbDday.isChecked
+                val ddOk = Store.ddayOk(app) || try {
+                    (wantD || ev?.dday == true || Store.ddays(app).isNotEmpty()).let { need ->
+                        if (!need) false else Notion.ensureDdayProp(Store.token(app), Store.db(app)).also { ok -> if (ok) Store.setDdayOk(app, true) }
+                    }
+                } catch (x: Exception) { false }
+                val ddArg = if (ddOk) wantD else null
+                if (ev == null) {
+                    val n = if (repKind == 0) 1 else repCount
+                    for (i in 0 until n) {
+                        val sd = when (repKind) { 1 -> start.plusDays(i.toLong()); 2 -> start.plusWeeks(i.toLong()); 3 -> start.plusWeeks(2L * i); 4 -> start.plusMonths(i.toLong()); else -> start }
+                        val sStr = if (time.isEmpty()) sd.toString() else "${sd}T$time:00${offsetOf(sd, time)}"
+                        val eStr = if (time.isNotEmpty() || endSnap == null) "" else sd.plusDays(java.time.temporal.ChronoUnit.DAYS.between(start, endSnap)).toString()
+                        Notion.create(Store.token(app), Store.db(app), title, sStr, eStr, kind, typeArg, ddArg)
+                        if (i < n - 1) Thread.sleep(340)
+                    }
+                }
+                else Notion.update(Store.token(app), ev.id, title, startStr, endStr, kind, done, typeArg, ddArg)
                 act.runOnUiThread {
                     dlg.dismiss()
                     onSaved()
@@ -652,7 +710,7 @@ fun moveOrCopy(act: Activity, ev: Ev, delta: Long, copy: Boolean, onDone: () -> 
 
 /** 일정을 꾹 눌렀을 때: 복사 · 날짜 이동 · 삭제 */
 fun showEventMenu(act: Activity, ev: Ev, date: LocalDate, siblings: List<Ev>, onChanged: () -> Unit) {
-    val items = arrayOf("복사 (다른 날짜로)", "날짜 이동", "위로 올리기", "아래로 내리기", "삭제")
+    val items = arrayOf("복사 (다른 날짜로)", "날짜 이동", "위로 올리기", "아래로 내리기", if (ev.dday) "D-day 해제" else "D-day 로 표시", "삭제")
     val dlg = dialogBuilder(act)
         .setCustomTitle(titleView(act, stripPrefix(ev.title)))
         .setItems(items) { _, which ->
@@ -677,6 +735,22 @@ fun showEventMenu(act: Activity, ev: Ev, date: LocalDate, siblings: List<Ev>, on
                         WidgetUpdater.render(act.applicationContext)
                         onChanged()
                     }
+                }
+                4 -> {
+                    val app = act.applicationContext
+                    val want = !ev.dday
+                    Thread {
+                        try {
+                            if (!Store.ddayOk(app)) { if (Notion.ensureDdayProp(Store.token(app), Store.db(app))) Store.setDdayOk(app, true) }
+                            Notion.update(Store.token(app), ev.id, ev.title, ev.start, ev.end, ev.kind, ev.done, null, want)
+                            act.runOnUiThread {
+                                Toast.makeText(act, if (want) "D-day 로 표시했어요" else "D-day 를 해제했어요", Toast.LENGTH_SHORT).show()
+                                onChanged()
+                            }
+                        } catch (x: Exception) {
+                            act.runOnUiThread { Toast.makeText(act, x.message ?: "실패", Toast.LENGTH_LONG).show() }
+                        }
+                    }.start()
                 }
                 else -> {
                     val c = dialogBuilder(act)

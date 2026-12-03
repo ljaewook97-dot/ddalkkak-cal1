@@ -28,6 +28,8 @@ class MainActivity : Activity() {
     private lateinit var banner: TextView
     private lateinit var chipRow: LinearLayout
     private lateinit var typeRow: LinearLayout
+    private lateinit var ddayRow: LinearLayout
+    private lateinit var ddayScroll: android.widget.HorizontalScrollView
     private var previewMode = false
     private var pendingUpdate: Updater.Info? = null
 
@@ -146,6 +148,7 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             rightMargin = dp(4)
         })
+        bar.addView(iconBtn(R.drawable.ic_search) { startActivity(Intent(this, SearchActivity::class.java)) })
         bar.addView(iconBtn(R.drawable.ic_chevron_left) { moveMonth(-1) })
         bar.addView(iconBtn(R.drawable.ic_chevron_right) { moveMonth(1) })
         bar.addView(iconBtn(R.drawable.ic_more) { openMenu() })
@@ -162,6 +165,14 @@ class MainActivity : Activity() {
         col.addView(banner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(8)
         })
+
+        ddayRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(4), 0, dp(4), 0) }
+        ddayScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            visibility = View.GONE
+            addView(ddayRow)
+        }
+        col.addView(ddayScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
         typeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -319,6 +330,37 @@ class MainActivity : Activity() {
         (chipRow.parent as? View)?.visibility = if (vis.isEmpty()) View.GONE else View.VISIBLE
     }
 
+    /** 화면 위쪽 D-day 띠: 가까운 순으로 "D-3 제목" 카드 */
+    private fun buildDdays(list: List<Ev> = Store.ddays(this)) {
+        ddayRow.removeAllViews()
+        val today = LocalDate.now()
+        val up = list.filter { !it.done && !it.startDay.isBefore(today) }.sortedBy { it.startDay }.take(8)
+        ddayScroll.visibility = if (up.isEmpty()) View.GONE else View.VISIBLE
+        for (e in up) {
+            val c = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = rounded(this@MainActivity, C.CARD, 14)
+                setPadding(dp(12), dp(8), dp(14), dp(8))
+                setOnClickListener {
+                    sel = e.startDay; ym = YearMonth.from(sel); showCached(); load()
+                }
+            }
+            c.addView(TextView(this).apply {
+                text = ddayLabel(e.startDay, today); textSize = 17f; paint.isFakeBoldText = true
+                setTextColor(if (e.startDay == today) C.RED else C.ACCENT)
+            })
+            c.addView(TextView(this).apply {
+                text = stripPrefix(e.title); textSize = 13f; setTextColor(C.TEXT); maxLines = 1
+                setPadding(dp(8), 0, 0, 0)
+            })
+            ddayRow.addView(c, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
+        }
+    }
+
+    /** 미리보기 전용 */
+    fun previewDdays(l: List<Ev>) = buildDdays(l)
+
     private fun render() {
         tvYear.text = "${ym.year}"
         tvMonth.text = "${ym.monthValue}월"
@@ -329,6 +371,7 @@ class MainActivity : Activity() {
         tvDay.setTextColor(if (hol != null) C.RED else C.TEXT)
         buildDayRows(this, dayBox, sel, list) { load() }
         buildChips()
+        if (!previewMode) buildDdays()
     }
 
     /** 미리보기 전용: 샘플 일정과 필터를 직접 넣는다 */
