@@ -1,0 +1,33 @@
+name: Backup signing key (encrypted)
+
+# 서명 키를 "암호화해서" 한 번 내려받기 위한 수동 실행 전용 워크플로.
+# 1) GitHub Secrets 에 KEY_BACKUP_PASS (직접 정한 긴 암호)를 추가한 뒤
+# 2) Actions 탭에서 이 워크플로를 Run workflow 로 실행 → 결과 artifact(1일 보관)를 PC 로 내려받고
+# 3) 받은 뒤 이 워크플로 실행 기록과 artifact 를 지운다. 암호는 따로 보관한다.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Encrypt keystore
+        env:
+          KS: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+          PASS: ${{ secrets.KEY_BACKUP_PASS }}
+        run: |
+          test -n "$KS" || { echo "::error::DEBUG_KEYSTORE_B64 가 없습니다"; exit 1; }
+          test "${#PASS}" -ge 12 || { echo "::error::Secrets 에 KEY_BACKUP_PASS(12자 이상)를 먼저 추가하세요"; exit 1; }
+          mkdir out
+          echo "$KS" | base64 -d > out/debug.keystore
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -in out/debug.keystore -out keystore-backup.enc -pass env:PASS
+          rm -f out/debug.keystore
+          rmdir out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keystore-backup-encrypted
+          path: keystore-backup.enc
+          retention-days: 1

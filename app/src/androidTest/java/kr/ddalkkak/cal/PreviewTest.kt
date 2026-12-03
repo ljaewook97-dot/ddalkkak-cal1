@@ -85,11 +85,11 @@ class PreviewTest {
         widget(230, 420, "widget_xnarrow")
         widget(300, 300, "widget_small")
         Store.saveCache(ctx, YearMonth.now(), sample(YearMonth.now()))
-        for ((nm, hh, mm) in listOf(Triple("widget_leave", 14, 12), Triple("widget_leave_after", 17, 30))) {
-            val rvL = LeaveWidget.build(ctx, java.time.LocalDate.now().atTime(hh, mm), 85, false)
+        for ((nm, hh, mm, w, h) in listOf(listOf("widget_leave", 14, 12, 220, 150), listOf("widget_leave_small", 14, 12, 180, 110), listOf("widget_leave_after", 17, 30, 220, 150))) {
+            val rvL = LeaveWidget.build(ctx, java.time.LocalDate.now().atTime(hh as Int, mm as Int), 85, false, h as Int)
             val pL = FrameLayout(ctx)
             pL.addView(rvL.apply(ctx, pL), FrameLayout.LayoutParams(-1, -1))
-            save(pL, 220, 150, nm)
+            save(pL, w as Int, h, nm as String)
         }
         widget(340, 480, "widget_op40_bright", 40, true)
         widget(340, 480, "widget_op0_bright", 0, true)
@@ -458,7 +458,7 @@ class PreviewTest {
         val dd = evs.filter { it.dday }
         for (ym in listOf(YearMonth.from(t), YearMonth.from(t.plusMonths(1)))) Store.saveCache(ctx, ym, evs)
         Store.saveDdays(ctx, dd)
-        for (key in listOf("paper", "forest")) {
+        for (key in listOf("paper", "forest", "midnight", "sakura", "ocean")) {
             Store.setTheme(ctx, key)
             Themes.apply(ctx)
             val a = inst.startActivitySync(
@@ -495,6 +495,29 @@ class PreviewTest {
         }
         Store.setTheme(ctx, "notion")
         Themes.apply(ctx)
+        val wk = inst.startActivitySync(
+            android.content.Intent(ctx, WeekActivity::class.java).putExtra("preview", true)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as WeekActivity
+        inst.runOnMainSync { wk.previewLoad(t, evs) }
+        shot("scr_week")
+        inst.runOnMainSync { wk.finish() }
+        // 다가오는 일정 위젯: 개인/업무 라벨 스타일 (개인=은은한 배경, 업무=꽉 찬 색)
+        Store.setTypeStyle(ctx, "personal", "soft"); Store.setTypeStyle(ctx, "work", "solid")
+        inst.runOnMainSync {
+            val parent = FrameLayout(ctx)
+            val vA = buildAgenda(ctx, 1, "", "", 85, false).apply(ctx, parent)
+            val lstA = vA.findViewById<android.widget.ListView>(R.id.ag_list)
+            val hA = lstA.parent as android.view.ViewGroup
+            val iA = hA.indexOfChild(lstA); hA.removeView(lstA)
+            val llA = android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.VERTICAL }
+            val aItems = agendaEvents(ctx, "", "", 14)
+            for (k in aItems.indices) llA.addView(agendaRow(ctx, aItems, k).apply(ctx, llA))
+            hA.addView(llA, iA, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
+            parent.addView(vA, FrameLayout.LayoutParams(-1, -1))
+            save(parent, 300, 300, "widget_agenda_styled")
+        }
+        Store.setTypeStyle(ctx, "personal", "theme"); Store.setTypeStyle(ctx, "work", "theme")
     }
 
     /** 라벨 스타일/색/포인트 색 + 밝은 테마 투명 위젯 가독성 */

@@ -131,10 +131,10 @@ private fun styleDialog(act: Activity, dlg: AlertDialog) {
 }
 
 /** 선택한 날짜의 일정 목록(체크박스 · 눌러서 수정)을 box 안에 채운다 */
-fun buildDayRows(act: Activity, box: LinearLayout, date: LocalDate, all: List<Ev>, onChanged: () -> Unit) {
+fun buildDayRows(act: Activity, box: LinearLayout, date: LocalDate, all: List<Ev>, onChanged: () -> Unit, compact: Boolean = false) {
     box.removeAllViews()
     val list = sortDay(act, date, all.filter { it.covers(date) })
-    val od = if (date == LocalDate.now()) overdueCount(all) else 0
+    val od = if (date == LocalDate.now() && !compact) overdueCount(all) else 0
     if (od > 0) {
         box.addView(TextView(act).apply {
             text = "📥  지난 미완료 일정 확인하고 오늘로 옮기기"
@@ -143,6 +143,10 @@ fun buildDayRows(act: Activity, box: LinearLayout, date: LocalDate, all: List<Ev
             setPadding(act.dp(14), act.dp(10), act.dp(14), act.dp(10))
             setOnClickListener { showOverdue(act, onChanged) }
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = act.dp(8) })
+    }
+    if (list.isEmpty() && compact) {
+        box.addView(TextView(act).apply { text = "일정 없음"; textSize = 12.5f; setTextColor(C.SUB); setPadding(act.dp(6), act.dp(2), 0, act.dp(8)) })
+        return
     }
     if (list.isEmpty()) {
         val empty = LinearLayout(act).apply {

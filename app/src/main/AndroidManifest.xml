@@ -44,6 +44,17 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ActionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <activity
+            android:name=".WeekActivity"
+            android:exported="false" />
+
         <receiver android:name=".InstallReceiver" android:exported="false" />
 
         <service

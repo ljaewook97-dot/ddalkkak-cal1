@@ -353,24 +353,79 @@ fun WidgetUpdater.renderAgenda(ctx: Context) {
     Themes.apply(ctx)
 }
 
+/** 개인/업무 라벨 스타일(은은한 배경·꽉 찬 색·띠+글자)을 위젯 목록의 글자에도 적용한다 */
+fun styleLabel(ctx: Context, sb: SpannableStringBuilder, from: Int, to: Int, e: Ev, done: Boolean = false) {
+    val kc = kindColor(e.kind)
+    val (solid, minimal) = Themes.styleFor(ctx, evType(ctx, e))
+    val fg = if (solid) (if (Themes.luminance(kc) > 0.62f) Color.parseColor("#10151f") else Color.WHITE) else C.TEXT
+    sb.setSpan(ForegroundColorSpan(fg), from, to, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+    if (solid) sb.setSpan(android.text.style.BackgroundColorSpan(kc), from, to, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+    else if (!minimal) sb.setSpan(android.text.style.BackgroundColorSpan((kc and 0xffffff) or 0x40000000), from, to, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+}
+
 fun agendaRow(ctx: Context, items: List<Pair<LocalDate, Ev>>, i: Int): RemoteViews {
     val rv = RemoteViews(ctx.packageName, R.layout.widget_agenda_row)
     val (d, e) = items[i]
-    // 날짜 칸은 고정 폭으로 따로 두어 점·제목이 항상 같은 세로줄에 맞는다
+    // 날짜 칸은 고정 폭으로 따로 두어 라벨이 항상 같은 세로줄에 맞는다
     if (i == 0 || items[i - 1].first != d) {
         val hol = d.dayOfWeek.value == 7 || Holidays.isHoliday(d)
         rv.setTextViewText(R.id.ag_date, agendaDayLabel(d))
         rv.setTextColor(R.id.ag_date, if (d == LocalDate.now()) C.ACCENT else if (hol) C.RED else C.SUB)
     } else rv.setTextViewText(R.id.ag_date, "")
     val sb = SpannableStringBuilder()
-    sb.append("● ")
-    sb.setSpan(ForegroundColorSpan(kindColor(e.kind)), 0, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+    val (solid, _) = Themes.styleFor(ctx, evType(ctx, e))
+    if (!solid) {
+        sb.append("▌")
+        sb.setSpan(ForegroundColorSpan(kindColor(e.kind)), 0, 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
     val s1 = sb.length
-    sb.append((if (e.time.isNotEmpty()) e.time + " " else "") + stripPrefix(e.title))
-    sb.setSpan(ForegroundColorSpan(C.TEXT), s1, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+    sb.append(" " + (if (e.time.isNotEmpty()) e.time + " " else "") + stripPrefix(e.title) + " ")
+    styleLabel(ctx, sb, s1, sb.length, e)
     rv.setTextViewText(R.id.ag_txt, sb)
+    rv.setTextColor(R.id.ag_chk, C.SUB)
+    rv.setOnClickFillInIntent(R.id.ag_chk, Intent().putExtra("toggle", e.id).putExtra("to", true))
     rv.setOnClickFillInIntent(R.id.ag_row, Intent().setData(Uri.parse("ddcal://day/$d/view")).putExtra("date", d.toString()))
     return rv
+}
+
+/** 위젯의 체크를 누르면: 바로 화면에서 지우고(캐시 갱신), 노션에 완료를 저장한다. 실패하면 되돌린다 */
+fun toggleDone(ctx: Context, id: String, done: Boolean) {
+    val app = ctx.applicationContext
+    fun local(v: Boolean) {
+        val t = YearMonth.now()
+        for (ym in listOf(t.minusMonths(1), t, t.plusMonths(1))) {
+            val l = Store.loadCache(app, ym)
+            if (l.any { it.id == id }) Store.saveCache(app, ym, l.map { if (it.id == id) it.copy(done = v) else it })
+        }
+        val dd = Store.ddays(app)
+        if (dd.any { it.id == id }) Store.saveDdays(app, dd.map { if (it.id == id) it.copy(done = v) else it })
+    }
+    local(done)
+    WidgetUpdater.render(app)
+    val ui = android.os.Handler(android.os.Looper.getMainLooper())
+    Thread {
+        try {
+            Notion.setDone(Store.token(app), id, done)
+            ui.post { android.widget.Toast.makeText(app, "완료했어요 ✅  (앱에서 체크를 풀면 되돌려요)", android.widget.Toast.LENGTH_SHORT).show() }
+        } catch (x: Exception) {
+            local(!done)
+            WidgetUpdater.render(app)
+            ui.post { android.widget.Toast.makeText(app, "완료 저장 실패: " + (x.message ?: "오류"), android.widget.Toast.LENGTH_LONG).show() }
+        }
+    }.start()
+}
+
+/** 위젯 목록 눌림 처리: 체크면 완료 저장(화면 없음), 아니면 앱을 그 날짜로 연다 */
+class ActionActivity : android.app.Activity() {
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        val i = intent
+        val id = i.getStringExtra("toggle")
+        if (id != null) toggleDone(applicationContext, id, i.getBooleanExtra("to", true))
+        else startActivity(Intent(this, MainActivity::class.java).setData(i.data).putExtras(i)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        finish()
+    }
 }
 
 class AgendaService : android.widget.RemoteViewsService() {
@@ -407,7 +462,7 @@ fun buildAgenda(ctx: Context, id: Int, type: String, kind: String, opacity: Int,
     svc.data = Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))
     rv.setRemoteAdapter(R.id.ag_list, svc)
     rv.setPendingIntentTemplate(R.id.ag_list, PendingIntent.getActivity(ctx, 800 + id,
-        Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        Intent(ctx, ActionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE))
     return rv
 }
@@ -440,7 +495,8 @@ fun ddayRow(ctx: Context, e: Ev, today: LocalDate): RemoteViews {
     rv.setTextColor(R.id.dd_l, if (e.startDay == today) C.RED else C.ACCENT)
     val tt = stripPrefix(e.title)
     val sbk = SpannableStringBuilder(tt)
-    sbk.setSpan(ForegroundColorSpan(C.TEXT), 0, tt.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+    sbk.insert(0, " "); sbk.append(" ")
+    styleLabel(ctx, sbk, 0, sbk.length, e)
     if (e.kind.isNotEmpty()) {
         val st0 = sbk.length
         sbk.append("\n").append(e.kind)

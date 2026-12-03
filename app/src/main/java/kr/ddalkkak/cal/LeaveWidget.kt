@@ -51,11 +51,14 @@ class LeaveWidget : AppWidgetProvider() {
             val ids = mgr.getAppWidgetIds(ComponentName(ctx, LeaveWidget::class.java))
             if (ids.isEmpty()) return
             Themes.apply(ctx)
-            for (id in ids) mgr.updateAppWidget(id, build(ctx, LocalDateTime.now(), Store.widgetOpacity(ctx, id), true))
+            for (id in ids) {
+                val h = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).let { if (it <= 0) 110 else it }
+                mgr.updateAppWidget(id, build(ctx, LocalDateTime.now(), Store.widgetOpacity(ctx, id), true, h))
+            }
         }
 
         /** now 를 받아서 화면을 만든다 (미리보기 테스트에서도 그대로 사용) */
-        fun build(ctx: Context, now: LocalDateTime, opacity: Int, schedule: Boolean): RemoteViews {
+        fun build(ctx: Context, now: LocalDateTime, opacity: Int, schedule: Boolean, hDp: Int = 150): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_leave)
             rv.setInt(R.id.lv_bg, "setColorFilter", C.BG)
             rv.setInt(R.id.lv_bg, "setImageAlpha", opacity.coerceIn(0, 100) * 255 / 100)
@@ -75,7 +78,7 @@ class LeaveWidget : AppWidgetProvider() {
                 nowT.isBefore(START) -> { big = "출근 전"; label = "오늘"; sub = "08:00 출근 · ${endOf(today).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))} 퇴근"; next = today.atTime(START) }
                 nowT.isBefore(end) -> {
                     timerMs = java.time.Duration.between(now, today.atTime(end)).toMillis()
-                    sub = (if (ot) "야근 · 21:00 퇴근" else "${end.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))} 퇴근") + "  (누르면 야근 전환)"
+                    sub = (if (ot) "야근 · 21:00 퇴근" else "${end.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))} 퇴근") + " · 탭: 야근"
                     next = today.atTime(end)
                 }
                 else -> { big = "퇴근! 🎉"; label = "오늘 일 끝"; sub = if (!ot && nowT.isBefore(OT_END)) "야근이면 눌러서 21:00까지로" else ""; next = today.plusDays(1).atStartOfDay().plusMinutes(1) }
@@ -94,6 +97,8 @@ class LeaveWidget : AppWidgetProvider() {
                 rv.setTextViewText(R.id.lv_big, big)
                 rv.setTextColor(R.id.lv_big, C.TEXT)
             }
+            val compact = hDp < 135
+            if (compact) sub = ""
             rv.setTextViewText(R.id.lv_sub, sub)
             rv.setTextColor(R.id.lv_sub, C.SUB)
             rv.setViewVisibility(R.id.lv_sub, if (sub.isEmpty()) View.GONE else View.VISIBLE)
@@ -105,20 +110,25 @@ class LeaveWidget : AppWidgetProvider() {
 
             // 오늘 일정 (끝나지 않은 것 위로)
             val evs = try { sortDay(ctx, today, Store.loadCache(ctx, YearMonth.from(today)).filter { it.covers(today) }) } catch (e: Exception) { emptyList() }
-            val rows = intArrayOf(R.id.lv_e1, R.id.lv_e2, R.id.lv_e3)
-            val shown = evs.filter { !it.done }.take(3)
+            val rows = intArrayOf(R.id.lv_e1, R.id.lv_e2, R.id.lv_e3, R.id.lv_e4)
+            // 위젯 높이에서 시간 영역을 뺀 만큼만 줄을 보인다
+            val avail = hDp - 20 - 38 - (if (sub.isEmpty()) 0 else 14) - (if (timerMs >= 0) 8 else 0) - 6
+            val fit = (avail / 17).coerceIn(1, 4)
+            val pending = evs.filter { !it.done }
+            val needMore = pending.size > fit
+            val shownN = if (needMore) (fit - 1).coerceAtLeast(1) else pending.size
             for ((i, rid) in rows.withIndex()) {
-                val e = shown.getOrNull(i)
-                if (e == null) rv.setViewVisibility(rid, View.GONE) else {
+                val e = pending.getOrNull(i)
+                if (e == null || i >= shownN) rv.setViewVisibility(rid, View.GONE) else {
                     rv.setViewVisibility(rid, View.VISIBLE)
                     rv.setTextViewText(rid, "• " + stripPrefix(e.title))
                     rv.setTextColor(rid, C.TEXT)
                 }
             }
-            val left = evs.count { !it.done }
-            rv.setTextViewText(R.id.lv_more, if (evs.isEmpty()) "오늘 일정 없음" else if (left > 3) "외 ${left - 3}건" else if (left == 0) "오늘 일정 모두 완료 ✅" else "")
+            val moreTxt = if (evs.isEmpty()) "오늘 일정 없음" else if (pending.isEmpty()) "오늘 일정 모두 완료 ✅" else if (needMore) "외 ${pending.size - shownN}건" else ""
+            rv.setTextViewText(R.id.lv_more, moreTxt)
             rv.setTextColor(R.id.lv_more, C.SUB)
-            rv.setViewVisibility(R.id.lv_more, if (evs.isEmpty() || left > 3 || left == 0) View.VISIBLE else View.GONE)
+            rv.setViewVisibility(R.id.lv_more, if (moreTxt.isEmpty()) View.GONE else View.VISIBLE)
 
             // 위쪽(시간)을 누르면 야근 전환, 아래(일정)를 누르면 앱 열기
             rv.setOnClickPendingIntent(R.id.lv_top, PendingIntent.getBroadcast(ctx, 910, Intent(ctx, LeaveWidget::class.java).setAction(ACT_OT), FLAGS))
