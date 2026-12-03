@@ -556,7 +556,8 @@ class PreviewTest {
             e("a4", "러닝 5km", 2, "운동", "07:00"), e("a6", "부모님 댁", 5, "가족"),
             Ev("a7", "태국 출장 (방콕 현장 답사)", t.plusDays(2).toString(), t.plusDays(8).toString(), false, "프로젝트 B", "", false),
             Ev("a8", "교통성 외주 결재", t.plusDays(4).toString(), t.plusDays(5).toString(), false, "업무", "", false),
-            e("a9", "기전 19:30", 4, "가족"))
+            e("a9", "기전 19:30", 4, "가족"),
+            Ev("a10", "속초&고성", "2026-12-24", "2026-12-29", false, "가족", "", false))
         for (ym in listOf(YearMonth.from(t), YearMonth.from(t.plusMonths(1)))) Store.saveCache(ctx, ym, evs)
         Store.saveDdays(ctx, emptyList())
         val a = inst.startActivitySync(

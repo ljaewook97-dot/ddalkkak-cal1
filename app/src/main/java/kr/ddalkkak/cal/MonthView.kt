@@ -260,7 +260,7 @@ class MonthView(ctx: Context) : View(ctx) {
                 val y = hh + ch * r
                 val inMonth = YearMonth.from(date) == ym
                 val dim = if (inMonth) 255 else 90
-                val off = if (Holidays.name(date) != null) 11f * d else 0f
+                val off = rowOff(start.plusDays((r * 7).toLong()))
                 val list = lineMap[date] ?: continue
                 val avail = ch - 31f * d - off
                 val maxLines = (avail / lineH).toInt()
@@ -335,6 +335,10 @@ class MonthView(ctx: Context) : View(ctx) {
         }
     }
 
+    /** 그 주(줄)에 공휴일이 하나라도 있으면 모든 칸의 칩을 같이 아래로 민다(칸마다 높이가 달라 띠가 끊기는 것 방지) */
+    private fun rowOff(rowStart: LocalDate): Float =
+        if ((0..6).any { Holidays.name(rowStart.plusDays(it.toLong())) != null }) 11f * d else 0f
+
     /** 그룹 색 점을 최대 5개 그린다. 그린 끝의 x 를 돌려준다 */
     private fun drawDots(c: Canvas, list: List<Ev>, x0: Float, cy: Float, dim: Int): Float {
         var x = x0
@@ -367,7 +371,7 @@ class MonthView(ctx: Context) : View(ctx) {
         val rowTop = hh + ch * ((y - hh) / ch).toInt()
         val list = lineMap[date] ?: return null
         val lineH = 16f * d
-        val off = if (Holidays.isHoliday(date)) 11f * d else 0f
+        val off = rowOff(gridStart(ym).plusDays((((y - hh) / ch).toInt() * 7).toLong()))
         val maxLines = ((ch - 31f * d - off) / lineH).toInt()
         if (maxLines <= 0) return null
         val showN = if (list.size > maxLines) maxLines - 1 else list.size
