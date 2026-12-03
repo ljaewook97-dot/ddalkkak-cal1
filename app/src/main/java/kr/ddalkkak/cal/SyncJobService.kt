@@ -32,6 +32,14 @@ class SyncJobService : JobService() {
         private const val ID = 4201
 
         fun schedule(ctx: Context) {
+            try {
+                doSchedule(ctx)
+            } catch (e: Exception) {
+                // 주기 갱신을 못 걸어도 앱은 정상 동작해야 한다
+            }
+        }
+
+        private fun doSchedule(ctx: Context) {
             val js = ctx.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
             if (js.getPendingJob(ID) != null) return
             val info = JobInfo.Builder(ID, ComponentName(ctx, SyncJobService::class.java))
