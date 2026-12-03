@@ -553,7 +553,10 @@ class PreviewTest {
             e("a1", "(A) 도면 수정", 0, "프로젝트 A", "10:00").copy(items = listOf("지적재조사(난점, 매화정) > 난점은 검수 완료", "웃말어랫말(중로3-144) 우리 계획대로 진행", "", "", "")),
             e("a2", "결재 요청 및 최종 검토 회의 준비", 0, "업무"),
             e("a3", "(B) 참여기관 협의", 1, "프로젝트 B", "14:00"),
-            e("a4", "러닝 5km", 2, "운동", "07:00"), e("a6", "부모님 댁", 5, "가족"))
+            e("a4", "러닝 5km", 2, "운동", "07:00"), e("a6", "부모님 댁", 5, "가족"),
+            Ev("a7", "태국 출장 (방콕 현장 답사)", t.plusDays(2).toString(), t.plusDays(8).toString(), false, "프로젝트 B", "", false),
+            Ev("a8", "교통성 외주 결재", t.plusDays(4).toString(), t.plusDays(5).toString(), false, "업무", "", false),
+            e("a9", "기전 19:30", 4, "가족"))
         for (ym in listOf(YearMonth.from(t), YearMonth.from(t.plusMonths(1)))) Store.saveCache(ctx, ym, evs)
         Store.saveDdays(ctx, emptyList())
         val a = inst.startActivitySync(

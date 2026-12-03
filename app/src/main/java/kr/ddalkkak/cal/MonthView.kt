@@ -30,6 +30,10 @@ class MonthView(ctx: Context) : View(ctx) {
     private var ym: YearMonth = YearMonth.now()
     private var selected: LocalDate = LocalDate.now()
     private var byDay: Map<LocalDate, List<Ev>> = emptyMap()
+    /** 날짜별 칩 줄 배치. 여러 날짜 일정은 한 주 안에서 같은 줄에 놓이고, 빈 줄은 null */
+    private var lineMap: Map<LocalDate, List<Ev?>> = emptyMap()
+
+    private fun Ev.isMulti() = end.length >= 10 && endDay != startDay
 
     private val d = resources.displayMetrics.density
     private val sd = resources.displayMetrics.scaledDensity
@@ -65,6 +69,36 @@ class MonthView(ctx: Context) : View(ctx) {
             if (l.isNotEmpty()) map[day] = l
         }
         byDay = map
+        // 여러 날짜 일정은 한 주 안에서 같은 줄(슬롯)을 쓰게 해서 칩이 끊김 없이 이어지게 한다
+        val lm = HashMap<LocalDate, List<Ev?>>()
+        for (wk in 0 until 6) {
+            val d0 = start.plusDays((wk * 7).toLong()); val d6 = d0.plusDays(6)
+            val multis = events.filter { it.isMulti() && !it.startDay.isAfter(d6) && !it.endDay.isBefore(d0) }
+                .sortedWith(compareBy<Ev>({ it.startDay }, { -java.time.temporal.ChronoUnit.DAYS.between(it.startDay, it.endDay) }, { it.title }))
+            val occ = Array(7) { HashSet<Int>() }
+            val slotOf = HashMap<String, Int>()
+            for (ev in multis) {
+                val cols = (0..6).filter { ev.covers(d0.plusDays(it.toLong())) }
+                var sl = 0
+                while (cols.any { sl in occ[it] }) sl++
+                cols.forEach { occ[it].add(sl) }
+                slotOf[ev.id] = sl
+            }
+            for (col in 0..6) {
+                val day = d0.plusDays(col.toLong())
+                val at = multis.filter { it.covers(day) }.associateBy { slotOf[it.id]!! }
+                val singles = ArrayDeque(sortDay(context, day, events.filter { it.covers(day) && !it.isMulti() }))
+                val out = ArrayList<Ev?>()
+                var p = 0
+                val maxSlot = at.keys.maxOrNull() ?: -1
+                while (p <= maxSlot || singles.isNotEmpty()) {
+                    out.add(at[p] ?: singles.removeFirstOrNull())
+                    p++
+                }
+                if (out.isNotEmpty()) lm[day] = out
+            }
+        }
+        lineMap = lm
         invalidate()
     }
 
@@ -215,45 +249,73 @@ class MonthView(ctx: Context) : View(ctx) {
                     pChip.textSize = tsz
                 }
 
-                // 일정 칩
-                val list = byDay[date] ?: continue
+            }
+        }
+
+        // 일정 칩은 칸 바탕을 모두 그린 뒤에 그린다(이어진 칩이 옆 칸 바탕에 덮이지 않게)
+        for (r in 0 until rows) {
+            for (col in 0..6) {
+                val date = start.plusDays((r * 7 + col).toLong())
+                val x = cw * col
+                val y = hh + ch * r
+                val inMonth = YearMonth.from(date) == ym
+                val dim = if (inMonth) 255 else 90
+                val off = if (Holidays.name(date) != null) 11f * d else 0f
+                val list = lineMap[date] ?: continue
                 val avail = ch - 31f * d - off
                 val maxLines = (avail / lineH).toInt()
                 if (maxLines <= 0) {
                     // 칸이 너무 낮으면 칩 대신 그 날의 그룹 색 점만
-                    drawDots(c, list, x + 6f * d, y + ch - 7f * d, dim)
+                    drawDots(c, list.filterNotNull(), x + 6f * d, y + ch - 7f * d, dim)
                     continue
                 }
                 val showN = if (list.size > maxLines) maxLines - 1 else list.size
                 var ty = y + 29f * d + off
                 for (k in 0 until showN) {
                     val ev = list[k]
+                    if (ev == null) { ty += lineH; continue }
                     val kc = kindColor(ev.kind)
                     val chipH = lineH - 2f * d
-                    rect.set(x + 3f * d, ty, x + cw - 3f * d, ty + chipH)
+                    // 여러 날짜 일정: 앞·뒤 날짜가 같은 주에 이어지면 그쪽 모서리를 직각으로 하고 칸 틈을 메운다
+                    val prev = ev.isMulti() && col > 0 && ev.covers(date.minusDays(1))
+                    val next = ev.isMulti() && col < 6 && ev.covers(date.plusDays(1))
+                    val l = if (prev) x else x + 3f * d
+                    val rr = if (next) x + cw else x + cw - 3f * d
+                    fun chipPath(left: Float, top: Float, right: Float, bottom: Float, rad: Float): android.graphics.Path {
+                        val rl = if (prev) 0f else rad; val rrr = if (next) 0f else rad
+                        rect.set(left, top, right, bottom)
+                        return android.graphics.Path().apply { addRoundRect(rect, floatArrayOf(rl, rl, rrr, rrr, rrr, rrr, rl, rl), android.graphics.Path.Direction.CW) }
+                    }
                     if (C.CHIP_SOLID) {
                         pFill.color = withAlpha(kc, if (ev.done) 70 else 255)
                         if (!inMonth) pFill.alpha = (pFill.alpha * 0.5f).toInt()
-                        c.drawRoundRect(rect, 5f * d, 5f * d, pFill)
+                        c.drawPath(chipPath(l, ty, rr, ty + chipH, 5f * d), pFill)
                         pChip.color = if (ev.done) withAlpha(C.SUB, dim) else withAlpha(if (Themes.luminance(kc) > 0.62f) Color.parseColor("#10151f") else Color.WHITE, dim)
                     } else {
                         pFill.color = withAlpha(kc, if (ev.done) 26 else 66)
                         if (!inMonth) pFill.alpha = (pFill.alpha * 0.55f).toInt()
-                        if (!C.CHIP_MINIMAL) c.drawRoundRect(rect, 4f * d, 4f * d, pFill)
-                        rect.set(x + 3f * d, ty + 2f * d, x + 5.5f * d, ty + chipH - 2f * d)
-                        pFill.color = withAlpha(kc, if (ev.done) 90 else dim)
-                        c.drawRoundRect(rect, 1.2f * d, 1.2f * d, pFill)
+                        if (!C.CHIP_MINIMAL) c.drawPath(chipPath(l, ty, rr, ty + chipH, 4f * d), pFill)
+                        if (!prev) {
+                            rect.set(x + 3f * d, ty + 2f * d, x + 5.5f * d, ty + chipH - 2f * d)
+                            pFill.color = withAlpha(kc, if (ev.done) 90 else dim)
+                            c.drawRoundRect(rect, 1.2f * d, 1.2f * d, pFill)
+                        }
                         pChip.color = if (ev.done) withAlpha(C.SUB, dim) else withAlpha(C.TEXT, dim)
                     }
+                    if (prev) { ty += lineH; continue }
                     pChip.isStrikeThruText = ev.done
                     val tt0 = stripPrefix(ev.title)
-                    val n = pChip.breakText(tt0, true, cw - 14f * d, null)
+                    // 이어진 칩은 제목을 첫 칸에서 한 번만, 이어진 칸들에 걸쳐 쓴다
+                    var spanCols = 1
+                    if (ev.isMulti()) { var cc = col; while (cc < 6 && ev.covers(date.plusDays((cc - col + 1).toLong()))) { cc++; spanCols++ } }
+                    val avW = cw * spanCols - 14f * d
+                    val n = pChip.breakText(tt0, true, avW, null)
                     val fm2 = pChip.fontMetrics
                     val tx = x + (if (C.CHIP_SOLID) 6.5f else 8.5f) * d
                     val ty2 = ty + chipH / 2f - (fm2.ascent + fm2.descent) / 2f
                     if (n < tt0.length && n > 1) {
                         // 잘릴 때는 끝에 … 을 붙여 더 있다는 걸 알려준다
-                        val m = pChip.breakText(tt0, true, cw - 14f * d - pChip.measureText("…"), null).coerceAtLeast(1)
+                        val m = pChip.breakText(tt0, true, avW - pChip.measureText("…"), null).coerceAtLeast(1)
                         c.drawText(tt0.substring(0, m) + "…", tx, ty2, pChip)
                     } else c.drawText(tt0, 0, n, tx, ty2, pChip)
                     ty += lineH
@@ -261,7 +323,8 @@ class MonthView(ctx: Context) : View(ctx) {
                 pChip.isStrikeThruText = false
                 if (list.size > showN) {
                     // 넘치는 일정은 "+N" 대신 그룹 색 점으로 (5개 넘으면 숫자를 덧붙임)
-                    val rest = list.subList(showN, list.size)
+                    val rest = list.subList(showN, list.size).filterNotNull()
+                    if (rest.isEmpty()) continue
                     val dotsEnd = drawDots(c, rest, x + 6f * d, ty + lineH * 0.5f, dim)
                     if (rest.size > 5) {
                         pChip.color = withAlpha(C.SUB, dim)
@@ -302,7 +365,7 @@ class MonthView(ctx: Context) : View(ctx) {
         val hh = headH()
         val ch = (height - hh) / rows
         val rowTop = hh + ch * ((y - hh) / ch).toInt()
-        val list = byDay[date] ?: return null
+        val list = lineMap[date] ?: return null
         val lineH = 16f * d
         val off = if (Holidays.isHoliday(date)) 11f * d else 0f
         val maxLines = ((ch - 31f * d - off) / lineH).toInt()
