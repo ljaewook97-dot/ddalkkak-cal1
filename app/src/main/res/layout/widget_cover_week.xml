@@ -14,7 +14,7 @@
       <TextView android:id="@+id/cw_f_personal" android:layout_width="wrap_content" android:layout_height="30dp" android:gravity="center" android:paddingLeft="12dp" android:paddingRight="12dp" android:text="개인" android:textSize="14sp" android:textColor="#8b97ad"/>
     </LinearLayout>
     <ImageView android:id="@+id/cw_strip" android:layout_width="match_parent" android:layout_height="88dp" android:scaleType="fitXY"/>
-    <LinearLayout android:id="@+id/cw_list" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:paddingTop="6dp"/>
+    <ListView android:id="@+id/cw_list" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:divider="@null" android:dividerHeight="0dp" android:scrollbars="vertical" android:layout_marginTop="6dp"/>
     <TextView android:id="@+id/cw_empty" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="15sp" android:textColor="#8b97ad" android:visibility="gone"/>
   </LinearLayout>
 </FrameLayout>

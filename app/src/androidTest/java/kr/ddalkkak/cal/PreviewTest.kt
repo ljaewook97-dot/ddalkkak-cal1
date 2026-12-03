@@ -89,7 +89,15 @@ class PreviewTest {
         for ((nm, off) in listOf("widget_cover_week" to 0, "widget_cover_week_next" to 1)) {
             val rvW = CoverWeekWidget.build(ctx, off, 85, 339, 352)
             val pW = FrameLayout(ctx)
-            pW.addView(rvW.apply(ctx, pW), FrameLayout.LayoutParams(-1, -1))
+            val vW = rvW.apply(ctx, pW)
+            val lstW = vW.findViewById<android.widget.ListView>(R.id.cw_list)
+            val hW = lstW.parent as android.view.ViewGroup
+            val iW = hW.indexOfChild(lstW); hW.removeView(lstW)
+            val llW = android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.VERTICAL }
+            val wItems = CoverWeekWidget.weekItems(ctx, off, "", "")
+            for (k in wItems.indices) llW.addView(CoverWeekWidget.listRow(ctx, wItems, k).apply(ctx, llW))
+            hW.addView(llW, iW, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
+            pW.addView(vW, FrameLayout.LayoutParams(-1, -1))
             save(pW, 339, 352, nm)
         }
         for ((nm, hh, mm, w, h) in listOf(listOf("widget_leave", 14, 12, 220, 150), listOf("widget_leave_small", 14, 12, 180, 110), listOf("widget_leave_after", 17, 30, 220, 150))) {

@@ -105,6 +105,10 @@
         </receiver>
 
         <service
+            android:name=".CoverWeekService"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <service
             android:name=".AgendaService"
             android:permission="android.permission.BIND_REMOTEVIEWS" />
 

@@ -69,11 +69,51 @@ class CoverWeekWidget : AppWidgetProvider() {
                 val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).let { if (it <= 0) 339 else it }
                 val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).let { if (it <= 0) 352 else it }
                 mgr.updateAppWidget(id, build(ctx, Store.coverWeekOffset(ctx), Store.widgetOpacity(ctx, id), w, h, id))
+                mgr.notifyAppWidgetViewDataChanged(id, R.id.cw_list)
             }
         }
 
         private fun eventsOn(ctx: Context, d: LocalDate, wt: String, wk: String): List<Ev> =
             sortDay(ctx, d, filterEvents(ctx, Store.loadCache(ctx, YearMonth.from(d)), wt, wk).filter { it.covers(d) })
+
+        /** 그 주(일~토)의 일정을 날짜별로 이어서: 여러 날 일정은 주 안의 첫 날에 한 번만 */
+        fun weekItems(ctx: Context, offset: Int, wt: String, wk: String): List<Pair<LocalDate, Ev>> {
+            val start = weekStart(offset)
+            val seen = HashSet<String>()
+            val out = ArrayList<Pair<LocalDate, Ev>>()
+            for (i in 0..6) {
+                val day = start.plusDays(i.toLong())
+                for (e in eventsOn(ctx, day, wt, wk)) if (seen.add(e.id)) out.add(day to e)
+            }
+            return out
+        }
+
+        /** 목록 한 줄 (○ 눌러 완료/되돌리기, 글자 눌러 그 날짜 열기) */
+        fun listRow(ctx: Context, items: List<Pair<LocalDate, Ev>>, i: Int): RemoteViews {
+            val (day, e) = items[i]
+            val today = LocalDate.now()
+            val row = RemoteViews(ctx.packageName, R.layout.widget_cover_row)
+            val first = i == 0 || items[i - 1].first != day
+            row.setTextViewText(R.id.cr_lbl, if (first) agendaDayLabel(day) else "")
+            row.setTextColor(R.id.cr_lbl, if (day == today) C.ACCENT else if (day.dayOfWeek.value == 7 || Holidays.name(day) != null) C.RED else C.SUB)
+            val sb = SpannableStringBuilder()
+            val (solid, _) = Themes.styleFor(ctx, evType(ctx, e))
+            if (!solid) { sb.append("▌"); sb.setSpan(ForegroundColorSpan(kindColor(e.kind)), 0, 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE) }
+            val s1 = sb.length
+            sb.append(" " + (if (e.time.isNotEmpty()) e.time + " " else "") + stripPrefix(e.title) +
+                (if (e.isMulti() && e.endDay.isAfter(day)) "  ~${e.endDay.monthValue}/${e.endDay.dayOfMonth}" else "") + " ")
+            styleLabel(ctx, sb, s1, sb.length, e)
+            if (e.done) {
+                sb.setSpan(android.text.style.StrikethroughSpan(), s1, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.setSpan(ForegroundColorSpan(C.SUB), s1, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            row.setTextViewText(R.id.cr_txt, sb)
+            row.setTextViewText(R.id.cr_chk, if (e.done) "✓" else "○")
+            row.setTextColor(R.id.cr_chk, if (e.done) C.ACCENT else C.SUB)
+            row.setOnClickFillInIntent(R.id.cr_chk, Intent().putExtra("toggle", e.id).putExtra("to", !e.done))
+            row.setOnClickFillInIntent(R.id.cr_txt, Intent().setData(Uri.parse("ddcal://day/$day/view")).putExtra("date", day.toString()))
+            return row
+        }
 
         fun build(ctx: Context, offset: Int, opacity: Int, wDp: Int, hDp: Int, widgetId: Int = 1): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_cover_week)
@@ -139,41 +179,41 @@ class CoverWeekWidget : AppWidgetProvider() {
             }
             rv.setImageViewBitmap(R.id.cw_strip, bmp)
 
-            // 오늘·내일(다른 주를 보고 있으면 그 주) 일정 목록
-            val items = ArrayList<Pair<LocalDate, Ev>>()
-            if (offset == 0) for (day in listOf(today, today.plusDays(1))) eventsOn(ctx, day, wt, wk).filter { !it.done }.forEach { items.add(day to it) }
-            else for (i in 0..6) { val day = start.plusDays(i.toLong()); eventsOn(ctx, day, wt, wk).filter { !it.done }.forEach { items.add(day to it) } }
-            val avail = hDp - 24 - 40 - 34 - 88 - 10
-            val maxRows = (avail / 40).coerceIn(2, 8)
-            rv.removeAllViews(R.id.cw_list)
-            val shown = items.take(maxRows)
-            for ((i, it) in shown.withIndex()) {
-                val (day, e) = it
-                val row = RemoteViews(ctx.packageName, R.layout.widget_cover_row)
-                val first = i == 0 || shown[i - 1].first != day
-                row.setTextViewText(R.id.cr_lbl, if (!first) "" else if (day == today) "오늘" else if (day == today.plusDays(1)) "내일" else "${day.monthValue}/${day.dayOfMonth}")
-                row.setTextColor(R.id.cr_lbl, if (day == today) C.ACCENT else C.SUB)
-                val sb = SpannableStringBuilder()
-                val (solid, _) = Themes.styleFor(ctx, evType(ctx, e))
-                if (!solid) { sb.append("▌"); sb.setSpan(ForegroundColorSpan(kindColor(e.kind)), 0, 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE) }
-                val s1 = sb.length
-                sb.append(" " + (if (e.time.isNotEmpty()) e.time + " " else "") + stripPrefix(e.title) + " ")
-                styleLabel(ctx, sb, s1, sb.length, e)
-                row.setTextViewText(R.id.cr_txt, sb)
-                row.setTextColor(R.id.cr_chk, C.SUB)
-                row.setOnClickPendingIntent(R.id.cr_chk, PendingIntent.getActivity(ctx, 2000 + (e.id.hashCode() and 0xffff),
-                    Intent(ctx, ActionActivity::class.java).setData(Uri.parse("ddcal://toggle/${e.id}")).putExtra("toggle", e.id).putExtra("to", true)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION), FLAGS))
-                row.setOnClickPendingIntent(R.id.cr_txt, PendingIntent.getActivity(ctx, 3000 + (e.id.hashCode() and 0xffff),
-                    Intent(ctx, ActionActivity::class.java).setData(Uri.parse("ddcal://day/$day/view")).putExtra("date", day.toString())
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FLAGS))
-                rv.addView(R.id.cw_list, row)
-            }
-            val more = items.size - shown.size
-            rv.setViewVisibility(R.id.cw_empty, if (items.isEmpty() || more > 0) View.VISIBLE else View.GONE)
+            // 그 주 일정 전부: 스크롤 가능한 목록(어댑터)
+            val items = weekItems(ctx, offset, wt, wk)
+            rv.setViewVisibility(R.id.cw_empty, if (items.isEmpty()) View.VISIBLE else View.GONE)
+            rv.setViewVisibility(R.id.cw_list, if (items.isEmpty()) View.GONE else View.VISIBLE)
             rv.setTextColor(R.id.cw_empty, C.SUB)
-            rv.setTextViewText(R.id.cw_empty, if (items.isEmpty()) (if (offset == 0) "오늘·내일 일정이 없어요 🎉" else "이 주는 남은 일정이 없어요") else "외 ${more}건")
+            rv.setTextViewText(R.id.cw_empty, if (offset == 0) "이번 주 일정이 없어요 🎉" else "이 주는 일정이 없어요")
+            val svc = Intent(ctx, CoverWeekService::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+            svc.data = Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))
+            rv.setRemoteAdapter(R.id.cw_list, svc)
+            rv.setPendingIntentTemplate(R.id.cw_list, PendingIntent.getActivity(ctx, 950 + widgetId,
+                Intent(ctx, ActionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE))
             return rv
+        }
+    }
+}
+
+/** 커버 주간 위젯의 스크롤 목록 */
+class CoverWeekService : android.widget.RemoteViewsService() {
+    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
+        val ctx = applicationContext
+        val wid = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
+        return object : RemoteViewsFactory {
+            var items: List<Pair<LocalDate, Ev>> = emptyList()
+            fun load() { Themes.apply(ctx); items = CoverWeekWidget.weekItems(ctx, Store.coverWeekOffset(ctx), Store.widgetType(ctx, wid), Store.widgetKind(ctx, wid)) }
+            override fun onCreate() = load()
+            override fun onDataSetChanged() = load()
+            override fun onDestroy() {}
+            override fun getCount() = items.size
+            override fun getViewAt(position: Int): RemoteViews =
+                if (position in items.indices) CoverWeekWidget.listRow(ctx, items, position) else RemoteViews(ctx.packageName, R.layout.widget_cover_row)
+            override fun getLoadingView(): RemoteViews? = null
+            override fun getViewTypeCount() = 1
+            override fun getItemId(position: Int) = position.toLong()
+            override fun hasStableIds() = false
         }
     }
 }

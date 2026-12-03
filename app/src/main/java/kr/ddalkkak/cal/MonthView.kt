@@ -327,6 +327,10 @@ class MonthView(ctx: Context) : View(ctx) {
                     var spanCols = 1
                     if (ev.isMulti()) { var cc = col; while (cc < 6 && ev.covers(date.plusDays((cc - col + 1).toLong()))) { cc++; spanCols++ } }
                     val avW = cw * spanCols - 14f * d - (if (dueMark != 0) 5f * d else 0f)
+                    // 제목이 칸보다 길면 글자를 조금(최대 18%) 줄여서 더 많이 보이게 한다
+                    val szBase = pChip.textSize
+                    var szNow = szBase
+                    while (pChip.measureText(tt0) > avW && szNow > szBase * 0.82f) { szNow -= 0.4f * sd; pChip.textSize = szNow }
                     val n = pChip.breakText(tt0, true, avW, null)
                     val fm2 = pChip.fontMetrics
                     val tx = x + (if (solid) 6.5f else 8.5f) * d
@@ -336,6 +340,7 @@ class MonthView(ctx: Context) : View(ctx) {
                         val m = pChip.breakText(tt0, true, avW - pChip.measureText("…"), null).coerceAtLeast(1)
                         c.drawText(tt0.substring(0, m) + "…", tx, ty2, pChip)
                     } else c.drawText(tt0, 0, n, tx, ty2, pChip)
+                    pChip.textSize = szBase
                     ty += lineH
                 }
                 pChip.isStrikeThruText = false
