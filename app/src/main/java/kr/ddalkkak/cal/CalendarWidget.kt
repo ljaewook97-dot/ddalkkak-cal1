@@ -147,6 +147,7 @@ object WidgetUpdater {
         val mgr = AppWidgetManager.getInstance(ctx)
         val ids = mgr.getAppWidgetIds(ComponentName(ctx, CalendarWidget::class.java))
         if (ids.isEmpty()) return
+        Themes.apply(ctx)
         val ym = Store.widgetYm(ctx)
         val evs = Store.loadCache(ctx, ym)
         val err = Store.widgetErr(ctx)
@@ -165,7 +166,9 @@ object WidgetUpdater {
         // 배경: 색은 고정, 투명도만 조절 (칸/글자는 그대로 보인다)
         rv.setInt(R.id.w_bg, "setColorFilter", C.BG)
         rv.setInt(R.id.w_bg, "setImageAlpha", (opacity.coerceIn(0, 100) * 255 / 100))
-        val light = Color.parseColor("#e8edf5")
+        val light = C.TEXT
+        rv.setTextColor(R.id.w_title, light)
+        rv.setTextColor(R.id.w_today, light)
         for (iid in intArrayOf(R.id.w_prev, R.id.w_next, R.id.w_add, R.id.w_cfg)) rv.setInt(iid, "setColorFilter", light)
 
         rv.setTextViewText(R.id.w_title, if (ym.year == LocalDate.now().year) "${ym.monthValue}월" else "${ym.year}년 ${ym.monthValue}월")

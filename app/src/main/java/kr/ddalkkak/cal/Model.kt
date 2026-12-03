@@ -32,31 +32,76 @@ data class Ev(
 }
 
 object C {
-    val BG = Color.parseColor("#0b1120")
-    val CARD = Color.parseColor("#161f33")
-    val CARD_OTHER = Color.parseColor("#0f1627")
-    val SEL = Color.parseColor("#26324d")
-    val LINE = Color.parseColor("#1b2640")
-    val TEXT = Color.parseColor("#e8edf5")
-    val SUB = Color.parseColor("#8b97ad")
-    val ACCENT = Color.parseColor("#5eb0ff")
-    val RED = Color.parseColor("#ff7b7b")
-    val BLUE = Color.parseColor("#7fb2ff")
-    val TODAY = Color.parseColor("#5eb0ff")
+    var BG = Color.parseColor("#0b1120")
+    var CARD = Color.parseColor("#161f33")
+    var CARD_OTHER = Color.parseColor("#0f1627")
+    var SEL = Color.parseColor("#26324d")
+    var LINE = Color.parseColor("#1b2640")
+    var TEXT = Color.parseColor("#e8edf5")
+    var SUB = Color.parseColor("#8b97ad")
+    var ACCENT = Color.parseColor("#5eb0ff")
+    var RED = Color.parseColor("#ff7b7b")
+    var BLUE = Color.parseColor("#7fb2ff")
+    var TODAY = Color.parseColor("#5eb0ff")
+    var ON_TODAY = Color.parseColor("#0b1120")   // 오늘 동그라미 안의 숫자색
+    var CHIP_SOLID = false                         // true: 꽉 찬 색 칩, false: 은은한 배경 + 좌측 띠
+    var CHIP_TEXT = Color.parseColor("#e8edf5")
+    var palette = intArrayOf(
+        Color.parseColor("#8fdc6a"), Color.parseColor("#ffb454"), Color.parseColor("#ff7eb6"),
+        Color.parseColor("#f87171"), Color.parseColor("#4cc3ff"), Color.parseColor("#b794f6"),
+        Color.parseColor("#5eead4"), Color.parseColor("#facc15"), Color.parseColor("#fb923c"),
+        Color.parseColor("#a3e635"), Color.parseColor("#38bdf8"), Color.parseColor("#e879f9")
+    )
 }
 
-private val PALETTE = intArrayOf(
-    Color.parseColor("#8fdc6a"), Color.parseColor("#ffb454"), Color.parseColor("#ff7eb6"),
-    Color.parseColor("#f87171"), Color.parseColor("#4cc3ff"), Color.parseColor("#b794f6"),
-    Color.parseColor("#5eead4"), Color.parseColor("#facc15"), Color.parseColor("#fb923c"),
-    Color.parseColor("#a3e635"), Color.parseColor("#38bdf8"), Color.parseColor("#e879f9")
+class ThemeDef(
+    val key: String, val label: String,
+    val bg: String, val card: String, val sel: String, val line: String,
+    val text: String, val sub: String, val accent: String, val red: String, val blue: String,
+    val today: String, val onToday: String, val solid: Boolean, val chipText: String,
+    val palette: List<String>
 )
+
+object Themes {
+    val ALL = listOf(
+        ThemeDef(
+            "notion", "노션 다크", "#191919", "#252525", "#2f2f2f", "#2a2a2a",
+            "#ededed", "#8d8d8d", "#5b9cf6", "#f27b7b", "#6aa6f8",
+            "#eb5757", "#ffffff", false, "#ededed",
+            listOf("#4dab9a", "#e2a44a", "#e07aa7", "#e06c6c", "#529cca", "#9a6dd7", "#6fbf73", "#d9b44a", "#d9730d", "#8cb85c", "#4aa8d8", "#c26bd1")
+        ),
+        ThemeDef(
+            "google", "구글 라이트", "#ffffff", "#f1f3f4", "#e8f0fe", "#e6e8eb",
+            "#202124", "#70757a", "#1a73e8", "#d93025", "#1a73e8",
+            "#1a73e8", "#ffffff", true, "#ffffff",
+            listOf("#33b679", "#f09300", "#e67c73", "#d50000", "#039be5", "#8e24aa", "#0b8043", "#f6bf26", "#f4511e", "#7cb342", "#3f51b5", "#616161")
+        ),
+        ThemeDef(
+            "ios", "소프트 블랙", "#000000", "#1c1c1e", "#2c2c2e", "#1c1c1e",
+            "#ffffff", "#8e8e93", "#0a84ff", "#ff453a", "#0a84ff",
+            "#ff453a", "#ffffff", true, "#ffffff",
+            listOf("#30d158", "#ff9f0a", "#ff375f", "#ff453a", "#64d2ff", "#bf5af2", "#5e5ce6", "#ffd60a", "#ac8e68", "#32ade6", "#66d4cf", "#a2845e")
+        )
+    )
+
+    fun byKey(k: String): ThemeDef = ALL.firstOrNull { it.key == k } ?: ALL[0]
+
+    fun apply(t: ThemeDef) {
+        fun c(s: String) = Color.parseColor(s)
+        C.BG = c(t.bg); C.CARD = c(t.card); C.CARD_OTHER = c(t.bg); C.SEL = c(t.sel); C.LINE = c(t.line)
+        C.TEXT = c(t.text); C.SUB = c(t.sub); C.ACCENT = c(t.accent); C.RED = c(t.red); C.BLUE = c(t.blue)
+        C.TODAY = c(t.today); C.ON_TODAY = c(t.onToday); C.CHIP_SOLID = t.solid; C.CHIP_TEXT = c(t.chipText)
+        C.palette = IntArray(t.palette.size) { c(t.palette[it]) }
+    }
+
+    fun apply(ctx: Context) = apply(byKey(Store.theme(ctx)))
+}
 
 fun defaultKinds(): List<String> = emptyList()
 
 fun kindColor(kind: String): Int {
     if (kind.isEmpty()) return Color.parseColor("#94a3b8")
-    return PALETTE[Math.floorMod(kind.hashCode(), PALETTE.size)]
+    return C.palette[Math.floorMod(kind.hashCode(), C.palette.size)]
 }
 
 /** 달력 격자의 첫 칸(일요일 시작) */
@@ -72,6 +117,9 @@ fun gridRows(ym: YearMonth): Int {
 
 object Store {
     private fun p(c: Context) = c.getSharedPreferences("cal", Context.MODE_PRIVATE)
+
+    fun theme(c: Context): String = p(c).getString("theme", "notion") ?: "notion"
+    fun setTheme(c: Context, k: String) { p(c).edit().putString("theme", k).apply() }
 
     fun token(c: Context): String = p(c).getString("token", "") ?: ""
     fun rawDb(c: Context): String = p(c).getString("db", "") ?: ""

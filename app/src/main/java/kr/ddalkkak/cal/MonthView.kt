@@ -146,7 +146,7 @@ class MonthView(ctx: Context) : View(ctx) {
                 if (date == today) {
                     pFill.color = C.TODAY
                     c.drawCircle(cx, cyNum, 11f * d, pFill)
-                    pNum.color = C.BG
+                    pNum.color = C.ON_TODAY
                     pNum.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 } else {
                     val base = when (col) {
@@ -172,18 +172,24 @@ class MonthView(ctx: Context) : View(ctx) {
                     val kc = kindColor(ev.kind)
                     val chipH = lineH - 2f * d
                     rect.set(x + 3f * d, ty, x + cw - 3f * d, ty + chipH)
-                    pFill.color = withAlpha(kc, if (ev.done) 22 else 48)
-                    if (!inMonth) pFill.alpha = (pFill.alpha * 0.55f).toInt()
-                    c.drawRoundRect(rect, 4f * d, 4f * d, pFill)
-                    // 좌측 색 막대
-                    rect.set(x + 3f * d, ty + 2f * d, x + 5.5f * d, ty + chipH - 2f * d)
-                    pFill.color = withAlpha(kc, if (ev.done) 90 else dim)
-                    c.drawRoundRect(rect, 1.2f * d, 1.2f * d, pFill)
-                    pChip.color = if (ev.done) withAlpha(C.SUB, dim) else withAlpha(C.TEXT, dim)
+                    if (C.CHIP_SOLID) {
+                        pFill.color = withAlpha(kc, if (ev.done) 70 else 255)
+                        if (!inMonth) pFill.alpha = (pFill.alpha * 0.5f).toInt()
+                        c.drawRoundRect(rect, 5f * d, 5f * d, pFill)
+                        pChip.color = if (ev.done) withAlpha(C.SUB, dim) else withAlpha(C.CHIP_TEXT, dim)
+                    } else {
+                        pFill.color = withAlpha(kc, if (ev.done) 22 else 48)
+                        if (!inMonth) pFill.alpha = (pFill.alpha * 0.55f).toInt()
+                        c.drawRoundRect(rect, 4f * d, 4f * d, pFill)
+                        rect.set(x + 3f * d, ty + 2f * d, x + 5.5f * d, ty + chipH - 2f * d)
+                        pFill.color = withAlpha(kc, if (ev.done) 90 else dim)
+                        c.drawRoundRect(rect, 1.2f * d, 1.2f * d, pFill)
+                        pChip.color = if (ev.done) withAlpha(C.SUB, dim) else withAlpha(C.TEXT, dim)
+                    }
                     pChip.isStrikeThruText = ev.done
                     val n = pChip.breakText(stripPrefix(ev.title), true, cw - 14f * d, null)
                     val fm2 = pChip.fontMetrics
-                    c.drawText(stripPrefix(ev.title), 0, n, x + 8.5f * d, ty + chipH / 2f - (fm2.ascent + fm2.descent) / 2f, pChip)
+                    c.drawText(stripPrefix(ev.title), 0, n, x + (if (C.CHIP_SOLID) 6.5f else 8.5f) * d, ty + chipH / 2f - (fm2.ascent + fm2.descent) / 2f, pChip)
                     ty += lineH
                 }
                 pChip.isStrikeThruText = false

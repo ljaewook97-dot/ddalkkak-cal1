@@ -139,5 +139,44 @@ class PreviewTest {
         val e = err
         if (e != null) throw e
     }
+
+    /** 테마 시안: 앱 화면(달력 + 선택한 날 목록)과 위젯을 테마별로 저장 */
+    @Test
+    fun makeThemes() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val act = inst.startActivitySync(
+            android.content.Intent(ctx, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as android.app.Activity
+        var err: Throwable? = null
+        for (t in Themes.ALL) {
+            inst.runOnMainSync {
+                try {
+                    Themes.apply(t)
+                    val ym = YearMonth.now()
+                    val evs = sample(ym)
+                    val root = LinearLayout(act).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setBackgroundColor(C.BG)
+                        setPadding(act.dp(10), act.dp(20), act.dp(10), 0)
+                    }
+                    root.addView(android.widget.TextView(act).apply { text = "${ym.year}"; textSize = 13f; setTextColor(C.SUB); setPadding(act.dp(8), 0, 0, 0) })
+                    root.addView(android.widget.TextView(act).apply { text = "${ym.monthValue}월"; textSize = 30f; setTextColor(C.TEXT); paint.isFakeBoldText = true; setPadding(act.dp(8), 0, 0, act.dp(6)) })
+                    val mv = MonthView(act)
+                    mv.set(ym, ym.atDay(11), evs)
+                    root.addView(mv, LinearLayout.LayoutParams(-1, 0, 3f))
+                    root.addView(android.widget.TextView(act).apply { text = "${ym.monthValue}월 11일 목요일"; textSize = 15f; setTextColor(C.TEXT); paint.isFakeBoldText = true; setPadding(act.dp(8), act.dp(12), 0, act.dp(6)) })
+                    val box = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+                    buildDayRows(act, box, ym.atDay(11), evs) {}
+                    root.addView(box, LinearLayout.LayoutParams(-1, 0, 2f))
+                    save(root, 390, 780, "theme_${t.key}_app")
+                    widget(340, 480, "theme_${t.key}_widget")
+                } catch (e: Throwable) {
+                    err = e
+                }
+            }
+        }
+        val e = err
+        if (e != null) throw e
+    }
 }
 
