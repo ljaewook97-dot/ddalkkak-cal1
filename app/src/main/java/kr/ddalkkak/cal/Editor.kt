@@ -247,7 +247,7 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
         r.addView(x)
         return EdRow(r, v, x)
     }
-    val rStart = edRow("날짜")
+    val rStart = edRow("날짜").also { it.clear.visibility = View.GONE }
     val rEnd = edRow("종료일")
     val rTime = edRow("시간")
 
