@@ -211,56 +211,60 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
 
     val root = LinearLayout(act).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(act.dp(24), act.dp(8), act.dp(24), act.dp(4))
+        setPadding(act.dp(22), act.dp(4), act.dp(22), act.dp(4))
     }
     val etTitle = EditText(act).apply {
         hint = "제목"
-        textSize = 18f
+        textSize = 22f
+        paint.isFakeBoldText = true
         setTextColor(C.TEXT)
         setHintTextColor(C.SUB)
-        backgroundTintList = ColorStateList.valueOf(C.ACCENT)
+        background = null
         setSingleLine(true)
         setText(ev?.title ?: "")
         setSelection(text.length)
+        setPadding(act.dp(2), act.dp(10), act.dp(2), act.dp(8))
     }
     root.addView(etTitle)
+    root.addView(View(act).apply { background = rounded(act, C.ACCENT, 2) }, LinearLayout.LayoutParams(act.dp(36), act.dp(3)).apply {
+        leftMargin = act.dp(2); bottomMargin = act.dp(16)
+    })
 
-    fun flat(label: String): Button = Button(act).apply {
-        isAllCaps = false
-        text = label
-        setTextColor(C.TEXT)
-        background = rounded(act, C.SEL, 14)
-        stateListAnimator = null
-        gravity = Gravity.CENTER_VERTICAL or Gravity.START
-        setPadding(act.dp(16), 0, act.dp(16), 0)
-        minHeight = 0
-        minimumHeight = act.dp(46)
-        textSize = 14f
+    class EdRow(val view: LinearLayout, val value: TextView, val clear: TextView)
+    fun edRow(label: String): EdRow {
+        val r = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(act.dp(16), act.dp(14), act.dp(8), act.dp(14))
+        }
+        r.addView(TextView(act).apply { text = label; textSize = 13f; setTextColor(C.SUB) }, LinearLayout.LayoutParams(act.dp(62), WRAP))
+        val v = TextView(act).apply { textSize = 15f; setTextColor(C.TEXT) }
+        r.addView(v, LinearLayout.LayoutParams(0, WRAP, 1f))
+        val x = TextView(act).apply {
+            text = "✕"; textSize = 14f; setTextColor(C.SUB)
+            setPadding(act.dp(12), act.dp(2), act.dp(10), act.dp(2))
+        }
+        r.addView(x)
+        return EdRow(r, v, x)
     }
+    val rStart = edRow("날짜")
+    val rEnd = edRow("종료일")
+    val rTime = edRow("시간")
 
-    val btnStart = flat("")
-    val btnEnd = flat("")
-    val btnTime = flat("")
-    val btnEndClear = flat("✕")
-    val btnTimeClear = flat("✕")
+    fun dayText(d: LocalDate) = "${d.year}. ${d.monthValue}. ${d.dayOfMonth} (${d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.KOREAN)})"
 
     fun refresh() {
-        btnStart.text = "날짜  ${start.year}.${start.monthValue}.${start.dayOfMonth}"
+        rStart.value.text = dayText(start)
         val e = end
-        btnEnd.text = if (e == null) "종료일(선택)" else "종료  ${e.year}.${e.monthValue}.${e.dayOfMonth}"
-        btnTime.text = if (time.isEmpty()) "시간(선택)" else "시간  $time"
-        btnEndClear.visibility = if (e == null) View.GONE else View.VISIBLE
-        btnTimeClear.visibility = if (time.isEmpty()) View.GONE else View.VISIBLE
+        rEnd.value.text = if (e == null) "없음" else dayText(e)
+        rEnd.value.setTextColor(if (e == null) C.SUB else C.TEXT)
+        rEnd.clear.visibility = if (e == null) View.GONE else View.VISIBLE
+        rTime.value.text = if (time.isEmpty()) "없음" else time
+        rTime.value.setTextColor(if (time.isEmpty()) C.SUB else C.TEXT)
+        rTime.clear.visibility = if (time.isEmpty()) View.GONE else View.VISIBLE
     }
 
-    fun pairRow(main: Button, clear: Button): LinearLayout {
-        val r = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        r.addView(main, LinearLayout.LayoutParams(0, WRAP, 1f))
-        r.addView(clear, LinearLayout.LayoutParams(act.dp(52), act.dp(46)).apply { leftMargin = act.dp(6) })
-        return r
-    }
-
-    btnStart.setOnClickListener {
+    rStart.view.setOnClickListener {
         DatePickerDialog(act, { _, y, m, d ->
             start = LocalDate.of(y, m + 1, d)
             val e = end
@@ -268,7 +272,7 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
             refresh()
         }, start.year, start.monthValue - 1, start.dayOfMonth).show()
     }
-    btnEnd.setOnClickListener {
+    rEnd.view.setOnClickListener {
         val init = end ?: start
         DatePickerDialog(act, { _, y, m, d ->
             val picked = LocalDate.of(y, m + 1, d)
@@ -281,7 +285,7 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
             refresh()
         }, init.year, init.monthValue - 1, init.dayOfMonth).show()
     }
-    btnTime.setOnClickListener {
+    rTime.view.setOnClickListener {
         val t = if (time.isEmpty()) LocalTime.of(9, 0) else LocalTime.parse(time)
         TimePickerDialog(act, { _, h, mi ->
             time = String.format("%02d:%02d", h, mi)
@@ -289,81 +293,136 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
             refresh()
         }, t.hour, t.minute, true).show()
     }
-    btnEndClear.setOnClickListener { end = null; refresh() }
-    btnTimeClear.setOnClickListener { time = ""; refresh() }
+    rEnd.clear.setOnClickListener { end = null; refresh() }
+    rTime.clear.setOnClickListener { time = ""; refresh() }
 
-    root.addView(btnStart, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(8) })
-    root.addView(pairRow(btnEnd, btnEndClear), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(4) })
-    root.addView(pairRow(btnTime, btnTimeClear), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(4) })
-
-    val ADD = "＋ 새 그룹 추가…"
-    val kinds = ArrayList<String>()
-    kinds.add("(구분 없음)")
-    kinds.addAll(Store.kinds(act))
-    if (ev != null && ev.kind.isNotEmpty() && !kinds.contains(ev.kind)) kinds.add(ev.kind)
-    kinds.add(ADD)
-    val spinner = Spinner(act)
-    spinner.background = rounded(act, C.SEL, 14)
-    spinner.setPadding(act.dp(10), act.dp(10), act.dp(10), act.dp(10))
-    spinner.adapter = object : ArrayAdapter<String>(act, android.R.layout.simple_spinner_dropdown_item, kinds) {
-        override fun getView(pos: Int, v: View?, parent: ViewGroup): View =
-            (super.getView(pos, v, parent) as TextView).also {
-                it.setTextColor(if (pos == 0 || kinds[pos] == ADD) C.SUB else kindColor(kinds[pos]))
-                it.textSize = 14f
-            }
+    val card = LinearLayout(act).apply {
+        orientation = LinearLayout.VERTICAL
+        background = rounded(act, C.SEL, 16)
     }
-    val idx = if (ev == null || ev.kind.isEmpty()) 0 else kinds.indexOf(ev.kind).coerceAtLeast(0)
-    spinner.setSelection(idx)
-    var lastSel = idx
-    spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-        override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) {
-            if (kinds[pos] != ADD) { lastSel = pos; return }
-            spinner.setSelection(lastSel)
-            val et = EditText(act).apply {
-                hint = "그룹 이름 (예: 새 프로젝트명)"
-                setSingleLine(true)
-                setTextColor(C.TEXT); setHintTextColor(C.SUB)
-                backgroundTintList = ColorStateList.valueOf(C.ACCENT)
-            }
-            val box = LinearLayout(act).apply { setPadding(act.dp(24), act.dp(8), act.dp(24), 0); addView(et) }
-            val d = dialogBuilder(act)
-                .setCustomTitle(titleView(act, "새 그룹 추가"))
-                .setView(box)
-                .setNegativeButton("취소", null)
-                .setPositiveButton("추가", null)
-                .create()
-            d.show()
-            styleDialog(act, d)
-            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { btn ->
-                val name = et.text.toString().trim()
-                if (name.isEmpty() || name == ADD || name == "(구분 없음)") { et.error = "이름을 입력하세요"; return@setOnClickListener }
-                val existing = kinds.indexOf(name)
-                if (existing > 0) { spinner.setSelection(existing); lastSel = existing; d.dismiss(); return@setOnClickListener }
-                btn.isEnabled = false
-                val app = act.applicationContext
-                Thread {
-                    var note = ""
-                    try {
-                        Notion.addKind(Store.token(app), Store.db(app), name)
-                    } catch (e: Exception) {
-                        note = "노션 목록 추가는 실패했어요. 일정을 저장할 때 함께 만들어져요"
-                    }
-                    act.runOnUiThread {
-                        kinds.add(kinds.size - 1, name)
-                        (spinner.adapter as ArrayAdapter<*>).notifyDataSetChanged()
-                        val ni = kinds.indexOf(name)
-                        spinner.setSelection(ni)
-                        lastSel = ni
-                        Store.saveKinds(app, kinds.filter { it != ADD && it != "(구분 없음)" })
-                        if (note.isNotEmpty()) Toast.makeText(act, note, Toast.LENGTH_LONG).show()
-                        d.dismiss()
-                    }
-                }.start()
-            }
+    fun divider() = View(act).apply { setBackgroundColor(C.LINE) }
+    card.addView(rStart.view)
+    card.addView(divider(), LinearLayout.LayoutParams(MATCH, 1).apply { leftMargin = act.dp(16) })
+    card.addView(rEnd.view)
+    card.addView(divider(), LinearLayout.LayoutParams(MATCH, 1).apply { leftMargin = act.dp(16) })
+    card.addView(rTime.view)
+    root.addView(card, LinearLayout.LayoutParams(MATCH, WRAP))
+
+    // ── 그룹: 업무 / 개인 + 그룹 칩 ──
+    var selKind = ev?.kind ?: ""
+    var selType = if (selKind.isNotEmpty()) Store.groupType(act, selKind) else "work"
+    root.addView(TextView(act).apply {
+        text = "그룹"; textSize = 13f; setTextColor(C.SUB)
+        setPadding(act.dp(4), act.dp(18), 0, act.dp(8))
+    })
+    val seg = LinearLayout(act).apply {
+        orientation = LinearLayout.HORIZONTAL
+        background = rounded(act, C.SEL, 14)
+        setPadding(act.dp(3), act.dp(3), act.dp(3), act.dp(3))
+    }
+    root.addView(seg, LinearLayout.LayoutParams(MATCH, WRAP))
+    val chipRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+    root.addView(android.widget.HorizontalScrollView(act).apply {
+        isHorizontalScrollBarEnabled = false
+        addView(chipRow)
+    }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(10) })
+
+    fun allKinds(): List<String> = (Store.kinds(act) + listOfNotNull(ev?.kind?.takeIf { it.isNotEmpty() })).distinct()
+    lateinit var rebuildGroups: () -> Unit
+
+    fun newGroupDialog() {
+        val et = EditText(act).apply {
+            hint = if (selType == "personal") "개인 그룹 이름 (예: 운동)" else "업무 그룹 이름 (예: 새 프로젝트명)"
+            setSingleLine(true)
+            setTextColor(C.TEXT); setHintTextColor(C.SUB)
+            backgroundTintList = ColorStateList.valueOf(C.ACCENT)
         }
-        override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+        val box = LinearLayout(act).apply { setPadding(act.dp(24), act.dp(8), act.dp(24), 0); addView(et) }
+        val d = dialogBuilder(act)
+            .setCustomTitle(titleView(act, if (selType == "personal") "새 개인 그룹" else "새 업무 그룹"))
+            .setView(box)
+            .setNegativeButton("취소", null)
+            .setPositiveButton("추가", null)
+            .create()
+        d.show()
+        styleDialog(act, d)
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { btn ->
+            val name = et.text.toString().trim()
+            if (name.isEmpty()) { et.error = "이름을 입력하세요"; return@setOnClickListener }
+            val app = act.applicationContext
+            if (allKinds().contains(name)) {
+                Store.setGroupType(app, name, selType)
+                selKind = name; rebuildGroups(); d.dismiss(); return@setOnClickListener
+            }
+            btn.isEnabled = false
+            Thread {
+                var note = ""
+                try {
+                    Notion.addKind(Store.token(app), Store.db(app), name)
+                } catch (e: Exception) {
+                    note = "노션 목록 추가는 실패했어요. 일정을 저장할 때 함께 만들어져요"
+                }
+                act.runOnUiThread {
+                    Store.saveKinds(app, (Store.kinds(app) + name).distinct())
+                    Store.setGroupType(app, name, selType)
+                    selKind = name
+                    rebuildGroups()
+                    if (note.isNotEmpty()) Toast.makeText(act, note, Toast.LENGTH_LONG).show()
+                    d.dismiss()
+                }
+            }.start()
+        }
     }
-    root.addView(spinner, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(8) })
+
+    rebuildGroups = {
+        seg.removeAllViews()
+        for ((key, label) in listOf("work" to "업무", "personal" to "개인")) {
+            val on = selType == key
+            seg.addView(TextView(act).apply {
+                text = label
+                textSize = 14f
+                gravity = Gravity.CENTER
+                setPadding(0, act.dp(9), 0, act.dp(9))
+                setTextColor(if (on) C.BG else C.SUB)
+                paint.isFakeBoldText = on
+                background = if (on) rounded(act, C.ACCENT, 11) else null
+                setOnClickListener {
+                    selType = key
+                    if (selKind.isNotEmpty() && Store.groupType(act, selKind) != key) selKind = ""
+                    rebuildGroups()
+                }
+            }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        }
+        chipRow.removeAllViews()
+        for (k in allKinds().filter { Store.groupType(act, it) == selType }) {
+            val on = selKind == k
+            val kc = kindColor(k)
+            chipRow.addView(TextView(act).apply {
+                text = k
+                textSize = 13f
+                setPadding(act.dp(13), act.dp(7), act.dp(13), act.dp(7))
+                if (on) {
+                    setTextColor(if (C.CHIP_SOLID) C.CHIP_TEXT else kc)
+                    background = rounded(act, if (C.CHIP_SOLID) kc else ((kc and 0x00ffffff) or 0x44000000), 16)
+                    paint.isFakeBoldText = true
+                } else {
+                    setTextColor(C.TEXT)
+                    background = rounded(act, C.SEL, 16)
+                }
+                setOnClickListener { selKind = if (on) "" else k; rebuildGroups() }
+                setOnLongClickListener { showGroupTypeDialog(act, k) { if (Store.groupType(act, k) != selType) { if (selKind == k) selKind = ""; }; rebuildGroups() }; true }
+            }, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = act.dp(6) })
+        }
+        chipRow.addView(TextView(act).apply {
+            text = "＋ 새 그룹"
+            textSize = 13f
+            setTextColor(C.ACCENT)
+            setPadding(act.dp(13), act.dp(7), act.dp(13), act.dp(7))
+            background = rounded(act, C.SEL, 16)
+            setOnClickListener { newGroupDialog() }
+        }, LinearLayout.LayoutParams(WRAP, WRAP))
+    }
+    rebuildGroups()
 
     val cbDone = CheckBox(act).apply {
         text = "완료"
@@ -372,13 +431,13 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
         setButtonDrawable(R.drawable.cb_round)
         setPadding(act.dp(10), act.dp(10), 0, act.dp(10))
     }
-    if (ev != null) root.addView(cbDone, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = act.dp(6) })
+    if (ev != null) root.addView(cbDone, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = act.dp(10) })
 
     refresh()
 
     val b = dialogBuilder(act)
         .setCustomTitle(titleView(act, if (ev == null) "일정 추가" else "일정 수정"))
-        .setView(root)
+        .setView(android.widget.ScrollView(act).apply { addView(root) })
         .setPositiveButton("저장", null)
         .setNegativeButton("취소", null)
     if (ev != null) b.setNeutralButton("삭제", null)
@@ -392,7 +451,7 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
             etTitle.error = "제목을 입력하세요"
             return@setOnClickListener
         }
-        val kind = if (spinner.selectedItemPosition <= 0 || kinds[spinner.selectedItemPosition] == ADD) "" else kinds[spinner.selectedItemPosition]
+        val kind = selKind
         val startStr = if (time.isEmpty()) start.toString() else "${start}T$time:00${offsetOf(start, time)}"
         val endStr = if (time.isNotEmpty()) "" else (end?.toString() ?: "")
         val done = cbDone.isChecked
@@ -440,6 +499,22 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
                 .create().also { d -> d.show(); styleDialog(act, d) }
         }
     }
+}
+
+/** 그룹을 업무 / 개인 중 어디에 둘지 고르는 창 */
+fun showGroupTypeDialog(act: Activity, kind: String, onDone: () -> Unit) {
+    val cur = if (Store.groupType(act, kind) == "personal") 1 else 0
+    val dlg = dialogBuilder(act)
+        .setCustomTitle(titleView(act, "‘$kind’ 분류"))
+        .setSingleChoiceItems(arrayOf("업무", "개인"), cur) { d, which ->
+            Store.setGroupType(act, kind, if (which == 1) "personal" else "work")
+            d.dismiss()
+            onDone()
+        }
+        .setNegativeButton("닫기", null)
+        .create()
+    dlg.show()
+    styleDialog(act, dlg)
 }
 
 /** 노션 토큰 · DB 설정 창 */

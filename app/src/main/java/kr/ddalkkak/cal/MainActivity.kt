@@ -27,6 +27,7 @@ class MainActivity : Activity() {
     private lateinit var dayBox: LinearLayout
     private lateinit var banner: TextView
     private lateinit var chipRow: LinearLayout
+    private lateinit var typeRow: LinearLayout
     private var previewMode = false
     private var pendingUpdate: Updater.Info? = null
 
@@ -162,6 +163,11 @@ class MainActivity : Activity() {
             bottomMargin = dp(8)
         })
 
+        typeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(4), 0, dp(4), dp(6))
+        }
+        col.addView(typeRow)
         chipRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(4), 0, dp(4), 0)
@@ -267,41 +273,58 @@ class MainActivity : Activity() {
 
     private fun shown(): List<Ev> {
         val f = Store.appFilter(this)
-        return if (f.isEmpty()) events else events.filter { it.kind == f }
+        val t = Store.appType(this)
+        return when {
+            f.isNotEmpty() -> events.filter { it.kind == f }
+            t.isNotEmpty() -> events.filter { Store.groupType(this, it.kind) == t }
+            else -> events
+        }
     }
 
     private fun buildChips() {
+        typeRow.removeAllViews()
         chipRow.removeAllViews()
-        val names = LinkedHashSet<String>()
-        Store.kinds(this).forEach { if (it.isNotEmpty()) names.add(it) }
-        events.forEach { if (it.kind.isNotEmpty()) names.add(it.kind) }
+        val t = Store.appType(this)
         var f = Store.appFilter(this)
-        if (f.isNotEmpty() && f !in names) names.add(f)
-        fun chip(label: String, value: String, color: Int) {
-            val on = f == value
-            chipRow.addView(TextView(this).apply {
+        fun pillView(label: String, on: Boolean, color: Int, onTextColor: Int, click: () -> Unit, long: (() -> Unit)? = null): TextView =
+            TextView(this).apply {
                 text = label
                 textSize = 13f
                 gravity = Gravity.CENTER
                 setPadding(dp(13), dp(6), dp(13), dp(6))
                 if (on) {
-                    setTextColor(if (value.isEmpty()) C.BG else C.CHIP_TEXT)
+                    setTextColor(onTextColor)
                     background = rounded(this@MainActivity, color, 16)
                     paint.isFakeBoldText = true
                 } else {
                     setTextColor(C.TEXT)
                     background = rounded(this@MainActivity, C.CARD, 16)
                 }
-                setOnClickListener {
-                    Store.setAppFilter(this@MainActivity, value)
-                    buildChips()
-                    render()
-                }
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
+                setOnClickListener { click() }
+                if (long != null) setOnLongClickListener { long(); true }
+            }
+        val lp = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) } }
+        for ((key, label) in listOf("" to "전체", "work" to "업무", "personal" to "개인")) {
+            typeRow.addView(pillView(label, t == key, C.TEXT, C.BG, {
+                Store.setAppType(this, key)
+                Store.setAppFilter(this, "")
+                buildChips(); render()
+            }), lp())
         }
-        chip("전체", "", C.TEXT)
-        for (n in names) chip(n, n, kindColor(n))
-        chipRow.visibility = if (names.isEmpty()) View.GONE else View.VISIBLE
+        val names = LinkedHashSet<String>()
+        Store.kinds(this).forEach { if (it.isNotEmpty()) names.add(it) }
+        events.forEach { if (it.kind.isNotEmpty()) names.add(it.kind) }
+        if (f.isNotEmpty() && f !in names) names.add(f)
+        val vis = names.filter { t.isEmpty() || Store.groupType(this, it) == t }
+        for (n in vis) {
+            chipRow.addView(pillView(n, f == n, kindColor(n), C.CHIP_TEXT, {
+                Store.setAppFilter(this, if (f == n) "" else n)
+                buildChips(); render()
+            }, {
+                showGroupTypeDialog(this, n) { Store.setAppFilter(this, ""); buildChips(); render() }
+            }), lp())
+        }
+        (chipRow.parent as? View)?.visibility = if (vis.isEmpty()) View.GONE else View.VISIBLE
     }
 
     private fun render() {

@@ -122,6 +122,12 @@ object Store {
     fun theme(c: Context): String = p(c).getString("theme", "notion") ?: "notion"
     fun setTheme(c: Context, k: String) { p(c).edit().putString("theme", k).apply() }
 
+    /** 그룹(구분)의 큰 분류: "work"(업무, 기본) 또는 "personal"(개인). 이 폰에 저장된다 */
+    fun groupType(c: Context, kind: String): String = if (kind.isEmpty()) "work" else (p(c).getString("gt_$kind", "work") ?: "work")
+    fun setGroupType(c: Context, kind: String, t: String) { p(c).edit().putString("gt_$kind", t).apply() }
+    fun appType(c: Context): String = p(c).getString("ftype", "") ?: ""
+    fun setAppType(c: Context, t: String) { p(c).edit().putString("ftype", t).apply() }
+
     /** 앱에서 보고 있는 그룹(구분). 빈 문자열이면 전체 */
     fun appFilter(c: Context): String = p(c).getString("filter", "") ?: ""
     fun setAppFilter(c: Context, k: String) { p(c).edit().putString("filter", k).apply() }

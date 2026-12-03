@@ -263,4 +263,42 @@ class PreviewTest {
         parent.addView(v, FrameLayout.LayoutParams(-1, -1))
         save(parent, 340, 480, "widget_holiday", true)
     }
+
+    /** 업무/개인 분류 + 새 일정 창 */
+    @Test
+    fun makeTypeScreens() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val ym = YearMonth.of(2026, 10)
+        Store.setTheme(ctx, "notion")
+        Store.saveKinds(ctx, listOf("프로젝트 A", "프로젝트 B", "프로젝트 C", "업무", "운동", "독서", "가족"))
+        for (k in listOf("운동", "독서", "가족")) Store.setGroupType(ctx, k, "personal")
+        val evs = sample(ym) + listOf(
+            Ev("30", "러닝 5km", d(2026, 10, 6).toString(), "", false, "운동"),
+            Ev("31", "책 반납", d(2026, 10, 8).toString(), "", false, "독서"),
+            Ev("32", "부모님 댁", d(2026, 10, 10).toString(), "", false, "가족"),
+            Ev("33", "헬스", d(2026, 10, 13).toString(), "", false, "운동")
+        )
+        Store.setAppType(ctx, "personal"); Store.setAppFilter(ctx, "")
+        val act = inst.startActivitySync(
+            android.content.Intent(ctx, MainActivity::class.java).putExtra("preview", true)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as MainActivity
+        inst.runOnMainSync { act.previewSet(ym, d(2026, 10, 6), evs) }
+        shot("scr_type_personal")
+        Store.setAppType(ctx, "work")
+        inst.runOnMainSync { act.previewSet(ym, d(2026, 10, 6), evs) }
+        shot("scr_type_work")
+        Store.setAppType(ctx, "")
+        inst.runOnMainSync { showEditor(act, null, d(2026, 10, 6)) {} }
+        shot("scr_editor_new")
+        inst.runOnMainSync { act.finish() }
+        val act2 = inst.startActivitySync(
+            android.content.Intent(ctx, MainActivity::class.java).putExtra("preview", true)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as MainActivity
+        val ev = evs.first { it.id == "30" }
+        inst.runOnMainSync { showEditor(act2, ev, ev.startDay) {} }
+        shot("scr_editor_personal")
+        Store.setAppType(ctx, "")
+    }
 }
