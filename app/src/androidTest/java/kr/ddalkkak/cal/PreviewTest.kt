@@ -301,4 +301,30 @@ class PreviewTest {
         shot("scr_editor_personal")
         Store.setAppType(ctx, "")
     }
+
+    /** 위젯 설정(표시 필터) · 그룹 색 선택 */
+    @Test
+    fun makeConfigScreens() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        Store.setTheme(ctx, "notion")
+        Store.saveKinds(ctx, listOf("프로젝트 A", "프로젝트 B", "업무", "운동", "독서", "가족"))
+        for (k in listOf("운동", "독서", "가족")) Store.setGroupType(ctx, k, "personal")
+        Store.setWidgetFilter(ctx, 1, "personal", "")
+        val a = inst.startActivitySync(
+            android.content.Intent(ctx, WidgetConfigActivity::class.java)
+                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, 1)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as android.app.Activity
+        shot("scr_widget_config")
+        inst.runOnMainSync { a.finish() }
+        val act = inst.startActivitySync(
+            android.content.Intent(ctx, MainActivity::class.java).putExtra("preview", true)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as MainActivity
+        inst.runOnMainSync { showGroupTypeDialog(act, "운동") {} }
+        shot("scr_group_menu")
+        inst.runOnMainSync { showColorPicker(act, "운동") {} }
+        shot("scr_color_picker")
+        Store.setWidgetFilter(ctx, 1, "", "")
+    }
 }

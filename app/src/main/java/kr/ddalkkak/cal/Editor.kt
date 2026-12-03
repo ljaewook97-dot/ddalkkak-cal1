@@ -456,11 +456,16 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
         val endStr = if (time.isNotEmpty()) "" else (end?.toString() ?: "")
         val done = cbDone.isChecked
         val app = act.applicationContext
+        val typeSel = selType
         it.isEnabled = false
         Thread {
             try {
-                if (ev == null) Notion.create(Store.token(app), Store.db(app), title, startStr, endStr, kind)
-                else Notion.update(Store.token(app), ev.id, title, startStr, endStr, kind, done)
+                val typeOk = Store.typeOk(app) || try {
+                    Notion.ensureTypeProp(Store.token(app), Store.db(app)).also { ok -> if (ok) Store.setTypeOk(app, true) }
+                } catch (x: Exception) { false }
+                val typeArg = if (typeOk) typeSel else null
+                if (ev == null) Notion.create(Store.token(app), Store.db(app), title, startStr, endStr, kind, typeArg)
+                else Notion.update(Store.token(app), ev.id, title, startStr, endStr, kind, done, typeArg)
                 act.runOnUiThread {
                     dlg.dismiss()
                     onSaved()
@@ -501,20 +506,65 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
     }
 }
 
-/** 그룹을 업무 / 개인 중 어디에 둘지 고르는 창 */
+/** 그룹을 꾹 눌렀을 때: 분류(업무/개인) 바꾸기 · 색 바꾸기 */
 fun showGroupTypeDialog(act: Activity, kind: String, onDone: () -> Unit) {
-    val cur = if (Store.groupType(act, kind) == "personal") 1 else 0
+    val personal = Store.groupType(act, kind) == "personal"
+    val items = arrayOf(if (personal) "업무로 옮기기" else "개인으로 옮기기", "색 바꾸기")
     val dlg = dialogBuilder(act)
-        .setCustomTitle(titleView(act, "‘$kind’ 분류"))
-        .setSingleChoiceItems(arrayOf("업무", "개인"), cur) { d, which ->
-            Store.setGroupType(act, kind, if (which == 1) "personal" else "work")
-            d.dismiss()
-            onDone()
+        .setCustomTitle(titleView(act, kind))
+        .setItems(items) { _, which ->
+            if (which == 0) {
+                val t = if (personal) "work" else "personal"
+                Store.setGroupType(act, kind, t)
+                val app = act.applicationContext
+                Thread {
+                    try {
+                        val ok = Store.typeOk(app) || Notion.ensureTypeProp(Store.token(app), Store.db(app)).also { if (it) Store.setTypeOk(app, true) }
+                        if (ok) Notion.setTypeForKind(Store.token(app), Store.db(app), kind, t)
+                    } catch (x: Exception) {
+                        act.runOnUiThread { Toast.makeText(act, "노션에 분류를 적지 못했어요: " + (x.message ?: ""), Toast.LENGTH_LONG).show() }
+                    }
+                    act.runOnUiThread { onDone() }
+                }.start()
+                onDone()
+            } else {
+                showColorPicker(act, kind, onDone)
+            }
         }
         .setNegativeButton("닫기", null)
         .create()
     dlg.show()
     styleDialog(act, dlg)
+}
+
+/** 그룹 색 고르기: 테마 색 12개 + 자동 */
+fun showColorPicker(act: Activity, kind: String, onDone: () -> Unit) {
+    val box = LinearLayout(act).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(act.dp(20), act.dp(8), act.dp(20), 0)
+    }
+    lateinit var dlg: AlertDialog
+    val cols = 6
+    var row: LinearLayout? = null
+    for ((i, c) in C.palette.withIndex()) {
+        if (i % cols == 0) {
+            row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+            box.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        row!!.addView(View(act).apply {
+            background = rounded(act, c, 20)
+            setOnClickListener { Store.setKindColor(act, kind, c); dlg.dismiss(); onDone() }
+        }, LinearLayout.LayoutParams(act.dp(40), act.dp(40)).apply { setMargins(act.dp(5), act.dp(5), act.dp(5), act.dp(5)) })
+    }
+    dlg = dialogBuilder(act)
+        .setCustomTitle(titleView(act, "‘$kind’ 색"))
+        .setView(box)
+        .setNeutralButton("자동") { _, _ -> Store.setKindColor(act, kind, null); onDone() }
+        .setNegativeButton("닫기", null)
+        .create()
+    dlg.show()
+    styleDialog(act, dlg)
+    dlg.getButton(AlertDialog.BUTTON_NEUTRAL)?.setTextColor(C.SUB)
 }
 
 /** 노션 토큰 · DB 설정 창 */

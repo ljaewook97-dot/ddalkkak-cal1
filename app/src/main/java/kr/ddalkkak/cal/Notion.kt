@@ -21,6 +21,8 @@ object Notion {
     const val P_DATE = "마감일"
     const val P_DONE = "완료"
     const val P_KIND = "구분"
+    const val P_TYPE = "분류"
+    fun typeName(t: String) = if (t == "personal") "개인" else "업무"
 
     private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
     private val client = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
@@ -74,8 +76,10 @@ object Notion {
         val end = if (date.isNull("end")) "" else date.optString("end", "")
         val done = props.optJSONObject(P_DONE)?.optBoolean("checkbox", false) ?: false
         val kind = props.optJSONObject(P_KIND)?.optJSONObject("select")?.optString("name", "") ?: ""
+        val tn = props.optJSONObject(P_TYPE)?.optJSONObject("select")?.optString("name", "") ?: ""
+        val type = when (tn) { "개인" -> "personal"; "업무" -> "work"; else -> "" }
         val title = sb.toString().ifEmpty { "(제목 없음)" }
-        return Ev(page.getString("id"), title, start, end, done, kind)
+        return Ev(page.getString("id"), title, start, end, done, kind, type)
     }
 
     fun query(token: String, db: String, from: String, to: String): List<Ev> {
@@ -104,7 +108,7 @@ object Notion {
         return out
     }
 
-    private fun props(title: String, start: String, end: String, kind: String, done: Boolean?): JSONObject {
+    private fun props(title: String, start: String, end: String, kind: String, done: Boolean?, type: String?): JSONObject {
         val p = JSONObject()
         p.put(
             P_TITLE,
@@ -118,18 +122,19 @@ object Notion {
             JSONObject().put("select", if (kind.isEmpty()) JSONObject.NULL else JSONObject().put("name", kind))
         )
         if (done != null) p.put(P_DONE, JSONObject().put("checkbox", done))
+        if (type != null) p.put(P_TYPE, JSONObject().put("select", JSONObject().put("name", typeName(type))))
         return p
     }
 
-    fun create(token: String, db: String, title: String, start: String, end: String, kind: String) {
+    fun create(token: String, db: String, title: String, start: String, end: String, kind: String, type: String? = null) {
         val body = JSONObject()
             .put("parent", JSONObject().put("database_id", dbPath(db)))
-            .put("properties", props(title, start, end, kind, false))
+            .put("properties", props(title, start, end, kind, false, type))
         call(token, "POST", "/pages", body)
     }
 
-    fun update(token: String, id: String, title: String, start: String, end: String, kind: String, done: Boolean) {
-        call(token, "PATCH", "/pages/${dbPath(id)}", JSONObject().put("properties", props(title, start, end, kind, done)))
+    fun update(token: String, id: String, title: String, start: String, end: String, kind: String, done: Boolean, type: String? = null) {
+        call(token, "PATCH", "/pages/${dbPath(id)}", JSONObject().put("properties", props(title, start, end, kind, done, type)))
     }
 
     fun setDone(token: String, id: String, done: Boolean) {
@@ -157,6 +162,44 @@ object Notion {
         call(token, "PATCH", "/databases/${dbPath(db)}", body)
     }
 
+    /** DB 에 "분류"(업무/개인) 선택 속성이 없으면 만든다. 같은 이름의 다른 형식 속성이 있으면 false */
+    fun ensureTypeProp(token: String, db: String): Boolean {
+        val res = call(token, "GET", "/databases/${dbPath(db)}")
+        val ex = res.optJSONObject("properties")?.optJSONObject(P_TYPE)
+        if (ex != null) return ex.optString("type") == "select"
+        val opts = JSONArray()
+            .put(JSONObject().put("name", "업무").put("color", "blue"))
+            .put(JSONObject().put("name", "개인").put("color", "green"))
+        val body = JSONObject().put("properties", JSONObject().put(P_TYPE, JSONObject().put("select", JSONObject().put("options", opts))))
+        call(token, "PATCH", "/databases/${dbPath(db)}", body)
+        return true
+    }
+
+    /** 한 그룹의 모든 일정에 같은 "분류"를 적어 둔다. 바꾼 개수를 돌려준다 */
+    fun setTypeForKind(token: String, db: String, kind: String, type: String): Int {
+        var cursor: String? = null
+        var n = 0
+        do {
+            val body = JSONObject().put("page_size", 100)
+                .put("filter", JSONObject().put("property", P_KIND).put("select", JSONObject().put("equals", kind)))
+            if (cursor != null) body.put("start_cursor", cursor)
+            val res = call(token, "POST", "/databases/${dbPath(db)}/query", body)
+            val arr = res.optJSONArray("results") ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                val pg = arr.getJSONObject(i)
+                val cur = pg.optJSONObject("properties")?.optJSONObject(P_TYPE)?.optJSONObject("select")?.optString("name", "") ?: ""
+                if (cur == typeName(type)) continue
+                val p = JSONObject().put(P_TYPE, JSONObject().put("select", JSONObject().put("name", typeName(type))))
+                call(token, "PATCH", "/pages/${dbPath(pg.getString("id"))}", JSONObject().put("properties", p))
+                n++
+                Thread.sleep(340)
+            }
+            cursor = if (res.optBoolean("has_more", false)) res.optString("next_cursor", "") else null
+            if (cursor != null && cursor.isEmpty()) cursor = null
+        } while (cursor != null)
+        return n
+    }
+
     fun fetchKinds(token: String, db: String): List<String> {
         val res = call(token, "GET", "/databases/${dbPath(db)}")
         val opts = res.optJSONObject("properties")?.optJSONObject(P_KIND)?.optJSONObject("select")?.optJSONArray("options")
@@ -176,6 +219,8 @@ object Repo {
         val from = ym.atDay(1).minusDays(35).toString()
         val to = ym.atEndOfMonth().plusDays(7).toString()
         val list = Notion.query(tok, Store.db(ctx), from, to)
+        // 노션에 적힌 "분류"로 이 폰의 그룹 분류를 맞춘다 (앱을 다시 깔아도 복원)
+        for (e in list) if (e.kind.isNotEmpty() && e.type.isNotEmpty() && Store.groupType(ctx, e.kind) != e.type) Store.setGroupType(ctx, e.kind, e.type)
         Store.saveCache(ctx, ym, list)
         return list
     }

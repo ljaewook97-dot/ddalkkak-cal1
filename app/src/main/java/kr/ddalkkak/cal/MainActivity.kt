@@ -271,15 +271,7 @@ class MainActivity : Activity() {
         render()
     }
 
-    private fun shown(): List<Ev> {
-        val f = Store.appFilter(this)
-        val t = Store.appType(this)
-        return when {
-            f.isNotEmpty() -> events.filter { it.kind == f }
-            t.isNotEmpty() -> events.filter { Store.groupType(this, it.kind) == t }
-            else -> events
-        }
-    }
+    private fun shown(): List<Ev> = filterEvents(this, events, Store.appType(this), Store.appFilter(this))
 
     private fun buildChips() {
         typeRow.removeAllViews()

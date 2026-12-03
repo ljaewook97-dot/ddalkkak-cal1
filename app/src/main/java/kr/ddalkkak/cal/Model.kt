@@ -14,7 +14,8 @@ data class Ev(
     val start: String,
     val end: String,
     val done: Boolean,
-    val kind: String
+    val kind: String,
+    val type: String = ""          // 노션 "분류" 속성: work / personal / 빈 값
 ) {
     val startDay: LocalDate get() = LocalDate.parse(start.substring(0, 10))
     val endDay: LocalDate get() = if (end.length >= 10) LocalDate.parse(end.substring(0, 10)) else startDay
@@ -23,11 +24,11 @@ data class Ev(
     fun covers(d: LocalDate): Boolean = !d.isBefore(startDay) && !d.isAfter(endDay)
 
     fun toJson(): JSONObject =
-        JSONObject().put("id", id).put("t", title).put("s", start).put("e", end).put("d", done).put("k", kind)
+        JSONObject().put("id", id).put("t", title).put("s", start).put("e", end).put("d", done).put("k", kind).put("y", type)
 
     companion object {
         fun fromJson(o: JSONObject): Ev =
-            Ev(o.getString("id"), o.getString("t"), o.getString("s"), o.optString("e", ""), o.optBoolean("d"), o.optString("k", ""))
+            Ev(o.getString("id"), o.getString("t"), o.getString("s"), o.optString("e", ""), o.optBoolean("d"), o.optString("k", ""), o.optString("y", ""))
     }
 }
 
@@ -47,6 +48,7 @@ object C {
     var LIGHT = false
     var CHIP_SOLID = false                         // true: 꽉 찬 색 칩, false: 은은한 배경 + 좌측 띠
     var CHIP_TEXT = Color.parseColor("#e8edf5")
+    val kindOver = HashMap<String, Int>()          // 사용자가 직접 고른 그룹 색
     var palette = intArrayOf(
         Color.parseColor("#8fdc6a"), Color.parseColor("#ffb454"), Color.parseColor("#ff7eb6"),
         Color.parseColor("#f87171"), Color.parseColor("#4cc3ff"), Color.parseColor("#b794f6"),
@@ -95,13 +97,17 @@ object Themes {
         C.palette = IntArray(t.palette.size) { c(t.palette[it]) }
     }
 
-    fun apply(ctx: Context) = apply(byKey(Store.theme(ctx)))
+    fun apply(ctx: Context) {
+        apply(byKey(Store.theme(ctx)))
+        Store.loadKindColors(ctx)
+    }
 }
 
 fun defaultKinds(): List<String> = emptyList()
 
 fun kindColor(kind: String): Int {
     if (kind.isEmpty()) return Color.parseColor("#94a3b8")
+    C.kindOver[kind]?.let { return it }
     return C.palette[Math.floorMod(kind.hashCode(), C.palette.size)]
 }
 
@@ -125,6 +131,28 @@ object Store {
     /** 그룹(구분)의 큰 분류: "work"(업무, 기본) 또는 "personal"(개인). 이 폰에 저장된다 */
     fun groupType(c: Context, kind: String): String = if (kind.isEmpty()) "work" else (p(c).getString("gt_$kind", "work") ?: "work")
     fun setGroupType(c: Context, kind: String, t: String) { p(c).edit().putString("gt_$kind", t).apply() }
+    fun typeOk(c: Context): Boolean = p(c).getBoolean("typeok", false)
+    fun setTypeOk(c: Context, v: Boolean) { p(c).edit().putBoolean("typeok", v).apply() }
+
+    /** 그룹 색: 직접 고른 색 (없으면 이름으로 자동) */
+    fun loadKindColors(c: Context) {
+        C.kindOver.clear()
+        for ((k, v) in p(c).all) if (k.startsWith("kc_") && v is Int) C.kindOver[k.substring(3)] = v
+    }
+    fun setKindColor(c: Context, kind: String, color: Int?) {
+        val e = p(c).edit()
+        if (color == null) e.remove("kc_$kind") else e.putInt("kc_$kind", color)
+        e.apply()
+        loadKindColors(c)
+    }
+
+    /** 위젯별 표시 필터 (type: "", work, personal / kind: 그룹 이름) */
+    fun widgetType(c: Context, id: Int): String = p(c).getString("wt_$id", "") ?: ""
+    fun widgetKind(c: Context, id: Int): String = p(c).getString("wk_$id", "") ?: ""
+    fun setWidgetFilter(c: Context, id: Int, type: String, kind: String) {
+        p(c).edit().putString("wt_$id", type).putString("wk_$id", kind).apply()
+    }
+
     fun appType(c: Context): String = p(c).getString("ftype", "") ?: ""
     fun setAppType(c: Context, t: String) { p(c).edit().putString("ftype", t).apply() }
 
@@ -162,7 +190,7 @@ object Store {
     fun save(c: Context, token: String, dbText: String) {
         val m = Regex("[0-9a-fA-F]{32}").find(dbText.replace("-", ""))
         val db = m?.value?.lowercase() ?: ""
-        p(c).edit().putString("token", token.trim()).putString("db", db).apply()
+        p(c).edit().putString("token", token.trim()).putString("db", db).remove("typeok").apply()
     }
 
     fun saveCache(c: Context, ym: YearMonth, list: List<Ev>) {
@@ -240,4 +268,15 @@ fun sortDay(ctx: Context, date: LocalDate, list: List<Ev>): List<Ev> {
             { it.title }
         )
     )
+}
+
+
+/** 일정의 분류: 노션 "분류" 값이 있으면 그것, 없으면 그룹의 분류(기본 업무) */
+fun evType(ctx: Context, ev: Ev): String = ev.type.ifEmpty { Store.groupType(ctx, ev.kind) }
+
+/** 그룹 또는 분류로 일정을 거른다 (둘 다 비면 전체) */
+fun filterEvents(ctx: Context, list: List<Ev>, type: String, kind: String): List<Ev> = when {
+    kind.isNotEmpty() -> list.filter { it.kind == kind }
+    type.isNotEmpty() -> list.filter { evType(ctx, it) == type }
+    else -> list
 }

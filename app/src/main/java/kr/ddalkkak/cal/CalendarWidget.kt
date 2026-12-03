@@ -155,7 +155,7 @@ object WidgetUpdater {
             val o = mgr.getAppWidgetOptions(id)
             val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).let { if (it <= 0) 340 else it }
             val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).let { if (it <= 0) 480 else it }
-            mgr.updateAppWidget(id, buildViews(ctx, ym, evs, err, w, h, id, Store.widgetOpacity(ctx, id)))
+            mgr.updateAppWidget(id, buildViews(ctx, ym, filterEvents(ctx, evs, Store.widgetType(ctx, id), Store.widgetKind(ctx, id)), err, w, h, id, Store.widgetOpacity(ctx, id)))
         }
     }
 
@@ -172,7 +172,10 @@ object WidgetUpdater {
         rv.setInt(R.id.w_today, "setBackgroundResource", if (C.LIGHT) R.drawable.pill_bg_light else R.drawable.pill_bg)
         for (iid in intArrayOf(R.id.w_prev, R.id.w_next, R.id.w_add, R.id.w_cfg)) rv.setInt(iid, "setColorFilter", light)
 
-        rv.setTextViewText(R.id.w_title, if (ym.year == LocalDate.now().year) "${ym.monthValue}월" else "${ym.year}년 ${ym.monthValue}월")
+        val wk = Store.widgetKind(ctx, widgetId)
+        val wt = Store.widgetType(ctx, widgetId)
+        val suffix = if (wk.isNotEmpty()) " · $wk" else if (wt.isNotEmpty()) " · " + Notion.typeName(wt) else ""
+        rv.setTextViewText(R.id.w_title, (if (ym.year == LocalDate.now().year) "${ym.monthValue}월" else "${ym.year}년 ${ym.monthValue}월") + suffix)
         rv.setTextViewText(R.id.w_status, if (err) "!" else "")
         rv.setOnClickPendingIntent(R.id.w_prev, bcast(ctx, ACT_PREV, 1))
         rv.setOnClickPendingIntent(R.id.w_next, bcast(ctx, ACT_NEXT, 2))

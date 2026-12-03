@@ -61,10 +61,54 @@ class WidgetConfigActivity : Activity() {
             override fun onStartTrackingTouch(sb: SeekBar) {}
             override fun onStopTrackingTouch(sb: SeekBar) {}
         })
+        // ── 표시할 일정: 전체 / 업무 / 개인 + 그룹 ──
+        root.addView(TextView(this).apply {
+            text = "표시할 일정"
+            textSize = 18f
+            paint.isFakeBoldText = true
+            setPadding(0, dp(8), 0, dp(8))
+        })
+        val typeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val kindRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        root.addView(typeRow)
+        root.addView(android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(kindRow)
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        var wt = Store.widgetType(this, id)
+        var wk = Store.widgetKind(this, id)
+        lateinit var rebuild: () -> Unit
+        fun chip(label: String, on: Boolean, click: () -> Unit) = TextView(this).apply {
+            text = label
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setPadding(dp(13), dp(6), dp(13), dp(6))
+            setTextColor(if (on) C.BG else C.TEXT)
+            background = rounded(this@WidgetConfigActivity, if (on) C.ACCENT else C.SEL, 16)
+            setOnClickListener {
+                click()
+                Store.setWidgetFilter(applicationContext, id, wt, wk)
+                WidgetUpdater.render(applicationContext)
+                rebuild()
+            }
+        }
+        rebuild = {
+            typeRow.removeAllViews()
+            kindRow.removeAllViews()
+            for ((k, l) in listOf("" to "전체", "work" to "업무", "personal" to "개인")) {
+                typeRow.addView(chip(l, wt == k && wk.isEmpty()) { wt = k; wk = "" },
+                    LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(6) })
+            }
+            for (n in Store.kinds(this).filter { wt.isEmpty() || Store.groupType(this, it) == wt }) {
+                kindRow.addView(chip(n, wk == n) { wk = if (wk == n) "" else n },
+                    LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(6) })
+            }
+        }
+        rebuild()
         root.addView(android.widget.Button(this).apply {
             text = "완료"
             setOnClickListener { finish() }
-        })
-        setContentView(root)
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        setContentView(android.widget.ScrollView(this).apply { addView(root) })
     }
 }
