@@ -277,9 +277,12 @@ class DdayWidget : AppWidgetProvider() {
 }
 
 /** 오늘부터 7일간(오늘 이전의 안 끝난 일정은 제외) 일정, 날짜 → 시간 순 */
+/** 위젯이 불러 두는 범위(지난달~다음달)에 맞춰 다음 달 말까지 */
+const val AGENDA_DAYS = 62
+
 fun agendaEvents(ctx: Context, type: String, kind: String, days: Int = 7): List<Pair<LocalDate, Ev>> {
     val today = LocalDate.now()
-    val ymL = listOf(YearMonth.from(today), YearMonth.from(today.plusDays(days.toLong())), YearMonth.from(today.minusDays(1))).distinct()
+    val ymL = (listOf(YearMonth.from(today.minusDays(1))) + generateSequence(YearMonth.from(today)) { it.plusMonths(1) }.takeWhile { !it.isAfter(YearMonth.from(today.plusDays(days.toLong()))) }.toList()).distinct()
     val all = ymL.flatMap { Store.loadCache(ctx, it) }.distinctBy { it.id }
     val list = filterEvents(ctx, all, type, kind).filter { !it.done }
     val out = ArrayList<Pair<LocalDate, Ev>>()
@@ -440,7 +443,7 @@ class AgendaService : android.widget.RemoteViewsService() {
         val wid = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
         return object : RemoteViewsFactory {
             var items: List<Pair<LocalDate, Ev>> = emptyList()
-            fun load() { Themes.apply(ctx); items = agendaEvents(ctx, Store.widgetType(ctx, wid), Store.widgetKind(ctx, wid), 14) }
+            fun load() { Themes.apply(ctx); items = agendaEvents(ctx, Store.widgetType(ctx, wid), Store.widgetKind(ctx, wid), AGENDA_DAYS) }
             override fun onCreate() = load()
             override fun onDataSetChanged() = load()
             override fun onDestroy() {}
@@ -459,10 +462,10 @@ fun buildAgenda(ctx: Context, id: Int, type: String, kind: String, opacity: Int,
     val rv = RemoteViews(ctx.packageName, R.layout.widget_agenda)
     val suffix = if (kind.isNotEmpty()) " · $kind" else if (type.isNotEmpty()) " · " + Notion.typeName(type) else ""
     WidgetUpdater.bgAndHeader(ctx, rv, id, opacity, "다가오는 일정$suffix", err)
-    val empty = agendaEvents(ctx, type, kind, 14).isEmpty()
+    val empty = agendaEvents(ctx, type, kind, AGENDA_DAYS).isEmpty()
     rv.setViewVisibility(R.id.ag_empty, if (empty) View.VISIBLE else View.GONE)
     rv.setViewVisibility(R.id.ag_list, if (empty) View.GONE else View.VISIBLE)
-    rv.setTextViewText(R.id.ag_empty, "2주 안에 일정이 없어요")
+    rv.setTextViewText(R.id.ag_empty, "다가오는 일정이 없어요")
     rv.setTextColor(R.id.ag_empty, C.SUB)
     val svc = Intent(ctx, AgendaService::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
     svc.data = Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))
