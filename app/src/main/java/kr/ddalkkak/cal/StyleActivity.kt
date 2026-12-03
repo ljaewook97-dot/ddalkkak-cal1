@@ -124,7 +124,7 @@ class StyleActivity : Activity() {
         col.addView(LinearLayout(this).apply {
             background = rounded(this@StyleActivity, C.CARD, 20)
             setPadding(dp(6), dp(6), dp(6), dp(6))
-            addView(prev, LinearLayout.LayoutParams(-1, dp(250)))
+            addView(prev, LinearLayout.LayoutParams(-1, dp(345)))
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
 
         // 아래 스크롤: 고르는 곳
