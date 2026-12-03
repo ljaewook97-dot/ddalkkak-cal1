@@ -193,22 +193,11 @@ fun buildDayRows(act: Activity, box: LinearLayout, date: LocalDate, all: List<Ev
         val parts = ArrayList<String>()
         if (ev.time.isNotEmpty()) parts.add(ev.time)
         if (ev.end.length >= 10 && ev.endDay != ev.startDay) parts.add("~ ${ev.endDay.monthValue}/${ev.endDay.dayOfMonth}")
-        if (ev.place.isNotEmpty()) parts.add("📍 ${ev.place}")
         if (parts.isNotEmpty()) {
             col.addView(TextView(act).apply {
                 text = parts.joinToString("  ")
                 textSize = 12f
                 setTextColor(C.SUB)
-            })
-        }
-        if (ev.memo.isNotEmpty()) {
-            col.addView(TextView(act).apply {
-                text = ev.memo
-                textSize = 12f
-                setTextColor(C.SUB)
-                maxLines = 2
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                setPadding(0, act.dp(2), 0, 0)
             })
         }
         row.addView(col, LinearLayout.LayoutParams(0, WRAP, 1f))
@@ -435,11 +424,8 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
         setPadding(act.dp(3), act.dp(3), act.dp(3), act.dp(3))
     }
     root.addView(seg, LinearLayout.LayoutParams(MATCH, WRAP))
-    val chipRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
-    root.addView(android.widget.HorizontalScrollView(act).apply {
-        isHorizontalScrollBarEnabled = false
-        addView(chipRow)
-    }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(10) })
+    val chipRow = FlowLayout(act).apply { hGap = act.dp(6); vGap = act.dp(8) }
+    root.addView(chipRow, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(12) })
 
     fun allKinds(): List<String> = (Store.kinds(act) + listOfNotNull(ev?.kind?.takeIf { it.isNotEmpty() })).distinct()
     lateinit var rebuildGroups: () -> Unit
@@ -525,7 +511,7 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
                 }
                 setOnClickListener { selKind = if (on) "" else k; rebuildGroups() }
                 setOnLongClickListener { showGroupTypeDialog(act, k) { if (Store.groupType(act, k) != selType) { if (selKind == k) selKind = ""; }; rebuildGroups() }; true }
-            }, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = act.dp(6) })
+            }, ViewGroup.LayoutParams(WRAP, WRAP))
         }
         chipRow.addView(TextView(act).apply {
             text = "＋ 새 그룹"
@@ -534,9 +520,135 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
             setPadding(act.dp(13), act.dp(7), act.dp(13), act.dp(7))
             background = rounded(act, C.SEL, 16)
             setOnClickListener { newGroupDialog() }
-        }, LinearLayout.LayoutParams(WRAP, WRAP))
+        }, ViewGroup.LayoutParams(WRAP, WRAP))
     }
     rebuildGroups()
+
+    // ── 세부 내용 (노션 페이지 본문: 번호 목록 · 글머리 · 체크 · 들여쓰기 위계) ──
+    var bodyOrig = ""
+    var bodyLocked = false
+    var bodyLoaded = ev == null
+    var bodyBusy = false
+    root.addView(TextView(act).apply {
+        text = "세부 내용"; textSize = 13f; setTextColor(C.SUB)
+        setPadding(act.dp(4), act.dp(20), 0, act.dp(8))
+    })
+    val bodyCard = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; background = rounded(act, C.SEL, 18) }
+    val etBody = EditText(act).apply {
+        hint = "1. 할 일을 한 줄씩 적어 보세요\n    줄을 들여쓰면 하위 항목이 돼요"
+        textSize = 15f
+        setTextColor(C.TEXT); setHintTextColor(C.SUB)
+        background = null
+        setPadding(act.dp(16), act.dp(14), act.dp(16), act.dp(8))
+        minLines = 5; gravity = Gravity.TOP
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        setLineSpacing(0f, 1.18f)
+    }
+    bodyCard.addView(etBody, LinearLayout.LayoutParams(MATCH, WRAP))
+    bodyCard.addView(View(act).apply { setBackgroundColor(C.LINE) }, LinearLayout.LayoutParams(MATCH, 1).apply { leftMargin = act.dp(12); rightMargin = act.dp(12) })
+    val tools = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(act.dp(6), act.dp(4), act.dp(6), act.dp(4)) }
+    bodyCard.addView(tools, LinearLayout.LayoutParams(MATCH, WRAP))
+    root.addView(bodyCard, LinearLayout.LayoutParams(MATCH, WRAP))
+    val bodyNote = TextView(act).apply {
+        textSize = 11.5f; setTextColor(C.SUB); setPadding(act.dp(4), act.dp(6), 0, 0)
+        text = "노션 페이지 본문에 그대로 저장돼요 · 줄마다 한 항목"
+    }
+    root.addView(bodyNote)
+
+    fun bodyEdit(f: (String) -> String) {
+        val t = etBody.text.toString()
+        val a = etBody.selectionStart.coerceAtLeast(0)
+        val b = etBody.selectionEnd.coerceAtLeast(a)
+        val ls = if (a == 0) 0 else t.lastIndexOf('\n', a - 1) + 1
+        var le = t.indexOf('\n', b); if (le < 0) le = t.length
+        val blk = t.substring(ls, le).split("\n").joinToString("\n", transform = f)
+        val nt = renumberBody(t.substring(0, ls) + blk + t.substring(le))
+        bodyBusy = true; etBody.setText(nt); bodyBusy = false
+        etBody.setSelection(minOf(nt.length, ls + blk.length))
+    }
+    fun toolBtn(label: String, desc: String, bold: Boolean = false, onTap: () -> Unit) {
+        tools.addView(TextView(act).apply {
+            text = label; textSize = 15f; gravity = Gravity.CENTER
+            contentDescription = desc
+            setTextColor(C.ACCENT); if (bold) paint.isFakeBoldText = true
+            setPadding(0, act.dp(9), 0, act.dp(9))
+            setOnClickListener { if (etBody.isEnabled) onTap() }
+        }, LinearLayout.LayoutParams(0, WRAP, 1f))
+    }
+    toolBtn("1.", "번호 목록") { bodyEdit { setBodyMark(it, 'n') } }
+    toolBtn("•", "글머리 기호") { bodyEdit { setBodyMark(it, 'b') } }
+    toolBtn("☐", "체크 항목") { bodyEdit { setBodyMark(it, 't') } }
+    toolBtn("→", "들여쓰기") { bodyEdit { if (it.takeWhile { c -> c == ' ' }.length < 6) "   $it" else it } }
+    toolBtn("←", "내어쓰기") { bodyEdit { l -> l.drop(minOf(3, l.takeWhile { c -> c == ' ' }.length)) } }
+    toolBtn("B", "굵게", true) {
+        val a = etBody.selectionStart.coerceAtLeast(0); val b = etBody.selectionEnd.coerceAtLeast(a)
+        val e = etBody.text
+        if (a == b) { e.insert(a, "****"); etBody.setSelection(a + 2) }
+        else { e.insert(b, "**"); e.insert(a, "**"); etBody.setSelection(b + 4) }
+    }
+
+    etBody.addTextChangedListener(object : android.text.TextWatcher {
+        var enterAt = -1
+        override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+        override fun onTextChanged(s: CharSequence?, st: Int, bef: Int, cnt: Int) {
+            enterAt = if (!bodyBusy && bef == 0 && cnt == 1 && s != null && s[st] == '\n') st else -1
+        }
+        override fun afterTextChanged(e: android.text.Editable) {
+            val p = enterAt; enterAt = -1
+            if (p >= 0 && !bodyBusy) {
+                bodyBusy = true
+                try {
+                    val ls = if (p == 0) 0 else e.toString().lastIndexOf('\n', p - 1) + 1
+                    val prev = e.substring(ls, p)
+                    val m = BODY_LINE.matchEntire(prev)
+                    if (m != null) {
+                        val content = m.groups[3]?.value ?: ""
+                        if (content.isBlank()) {
+                            e.delete(ls, p + 1)             // 빈 항목에서 Enter → 목록 끝내기
+                            etBody.setSelection(ls)
+                        } else {
+                            val mk = m.groupValues[2]
+                            val next = when { mk[0].isDigit() -> "${mk.dropLast(1).toInt() + 1}${mk.last()}"; mk == "☑" -> "☐"; else -> mk }
+                            val ins = m.groupValues[1] + next + " "
+                            e.insert(p + 1, ins)
+                            etBody.setSelection(p + 1 + ins.length)
+                        }
+                        val old = e.toString(); val cur = etBody.selectionStart
+                        val nt = renumberBody(old)
+                        if (nt != old) { e.replace(0, e.length, nt); etBody.setSelection(minOf(nt.length, cursorAfterRenumber(old, nt, cur))) }
+                    }
+                } finally { bodyBusy = false }
+            }
+            for (sp in e.getSpans(0, e.length, android.text.style.StyleSpan::class.java)) e.removeSpan(sp)
+            for (m in Regex("\\*\\*(.+?)\\*\\*").findAll(e)) e.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), m.range.first, m.range.last + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    })
+    fun lockBody(msg: String) {
+        bodyLocked = true
+        etBody.isEnabled = false; etBody.alpha = 0.7f; tools.alpha = 0.35f
+        bodyNote.text = msg
+    }
+    if (ev != null) {
+        val pv = previewBody
+        if (pv != null) { bodyOrig = pv; bodyLoaded = true; etBody.setText(pv) }
+        else {
+            etBody.isEnabled = false; etBody.hint = "본문을 불러오는 중…"; tools.alpha = 0.35f
+            val app1 = act.applicationContext
+            Thread {
+                try {
+                    val bd = Notion.readBody(Store.token(app1), ev.id)
+                    act.runOnUiThread {
+                        bodyOrig = bd.text; bodyLoaded = true
+                        etBody.setText(bd.text); etBody.isEnabled = true; tools.alpha = 1f
+                        etBody.hint = "1. 할 일을 한 줄씩 적어 보세요\n    줄을 들여쓰면 하위 항목이 돼요"
+                        if (bd.locked) lockBody("표·이미지·제목·서식이 있는 본문이라 앱에서는 보기만 해요. 노션에서 수정하세요")
+                    }
+                } catch (x: Exception) {
+                    act.runOnUiThread { etBody.hint = ""; lockBody("본문을 불러오지 못했어요 (${x.message ?: "오류"})") }
+                }
+            }.start()
+        }
+    } else if (previewBody != null) etBody.setText(previewBody)
 
     // ── 반복 (새 일정만) · D-day ──
     var repKind = 0          // 0 없음, 1 매일, 2 매주, 3 2주마다, 4 매월
@@ -548,26 +660,12 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
         textSize = 13f; setTextColor(C.ACCENT); paint.isFakeBoldText = true
         setPadding(act.dp(4), act.dp(14), act.dp(4), act.dp(6))
     }
-    fun moreRefresh() { moreToggle.text = if (moreBox.visibility == View.VISIBLE) "더보기 접기 ▴" else "더보기 (장소 · 메모 · ${if (ev == null) "반복 · " else ""}D-day${if (ev != null) " · 완료" else ""}) ▾" }
+    fun moreRefresh() { moreToggle.text = if (moreBox.visibility == View.VISIBLE) "더보기 접기 ▴" else "더보기 (${if (ev == null) "반복 · " else ""}D-day${if (ev != null) " · 완료" else ""}) ▾" }
     moreToggle.setOnClickListener { moreBox.visibility = if (moreBox.visibility == View.VISIBLE) View.GONE else View.VISIBLE; moreRefresh() }
-    if (ddayOn || ev?.done == true || !ev?.place.isNullOrEmpty() || !ev?.memo.isNullOrEmpty()) moreBox.visibility = View.VISIBLE
+    if (ddayOn || ev?.done == true) moreBox.visibility = View.VISIBLE
     moreRefresh()
     root.addView(moreToggle)
     root.addView(moreBox)
-    fun field(hint: String, multi: Boolean, value: String) = EditText(act).apply {
-        this.hint = hint
-        textSize = 15f
-        setTextColor(C.TEXT); setHintTextColor(C.SUB)
-        background = rounded(act, C.SEL, 16)
-        setPadding(act.dp(16), act.dp(13), act.dp(16), act.dp(13))
-        if (multi) { minLines = 3; gravity = Gravity.TOP; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES }
-        else { setSingleLine(true) }
-        setText(value)
-    }
-    val etPlace = field("장소 (예: 시청 3층 회의실)", false, ev?.place ?: "")
-    val etMemo = field("메모", true, ev?.memo ?: "")
-    moreBox.addView(etPlace, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(6) })
-    moreBox.addView(etMemo, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(8) })
     if (ev == null) {
         val rRep = edRow("반복", R.drawable.ic_ed_repeat).also { it.clear.visibility = View.GONE; it.view.background = rounded(act, C.SEL, 16) }
         fun repRefresh() {
@@ -640,9 +738,8 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
         val app = act.applicationContext
         val typeSel = selType
         val endSnap = end
-        val memoV = etMemo.text.toString().trim()
-        val placeV = etPlace.text.toString().trim()
-        val needExtra = memoV.isNotEmpty() || placeV.isNotEmpty() || (ev != null && (ev.memo.isNotEmpty() || ev.place.isNotEmpty()))
+        val bodyV = etBody.text.toString()
+        val bodyChanged = ev != null && !bodyLocked && bodyLoaded && bodyV.trim() != bodyOrig.trim()
         it.isEnabled = false
         Thread {
             try {
@@ -657,12 +754,6 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
                     }
                 } catch (x: Exception) { false }
                 val ddArg = if (ddOk) wantD else null
-                val exOk = Store.extraOk(app) || (needExtra && try {
-                    Notion.ensureExtraProps(Store.token(app), Store.db(app)).also { ok -> if (ok) Store.setExtraOk(app, true) }
-                } catch (x: Exception) { false })
-                val memoArg = if (exOk) memoV else null
-                val placeArg = if (exOk) placeV else null
-                if (needExtra && !exOk) act.runOnUiThread { Toast.makeText(act, "노션에 ‘메모/장소’ 속성을 만들 수 없어 이번엔 메모·장소를 저장하지 못했어요", Toast.LENGTH_LONG).show() }
                 if (ev == null) {
                     val n = if (repKind == 0) 1 else repCount
                     val created = ArrayList<String>()
@@ -678,7 +769,7 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
                                 val eStr = if (time.isNotEmpty() || endSnap == null) "" else sd.plusDays(java.time.temporal.ChronoUnit.DAYS.between(start, endSnap)).toString()
                                 var tries = 0
                                 while (true) {
-                                    try { created.add(Notion.create(Store.token(app), Store.db(app), title, sStr, eStr, kind, typeArg, ddArg, memoArg, placeArg)); break }
+                                    try { created.add(Notion.create(Store.token(app), Store.db(app), title, sStr, eStr, kind, typeArg, ddArg, if (bodyV.isBlank()) null else bodyV)); break }
                                     catch (x: Exception) { if (++tries >= 2) throw x; Thread.sleep(900) }
                                 }
                                 i++
@@ -713,7 +804,11 @@ fun showEditor(act: Activity, ev: Ev?, date: LocalDate, onSaved: () -> Unit) {
                     }
                     batch(0)
                 } else {
-                    Notion.update(Store.token(app), ev.id, title, startStr, endStr, kind, done, typeArg, ddArg, memoArg, placeArg)
+                    Notion.update(Store.token(app), ev.id, title, startStr, endStr, kind, done, typeArg, ddArg)
+                    if (bodyChanged) {
+                        try { Notion.writeBody(Store.token(app), ev.id, bodyV) }
+                        catch (x: Exception) { throw NotionError("일정은 저장했지만 본문은 저장하지 못했어요: " + (x.message ?: "오류")) }
+                    }
                     act.runOnUiThread {
                         dlg.dismiss()
                         onSaved()
@@ -937,8 +1032,7 @@ fun moveOrCopy(act: Activity, ev: Ev, delta: Long, copy: Boolean, onDone: () -> 
     val app = act.applicationContext
     Thread {
         try {
-            if (copy) Notion.create(Store.token(app), Store.db(app), ev.title, startStr, endStr, ev.kind, null, null,
-                if (Store.extraOk(app)) ev.memo else null, if (Store.extraOk(app)) ev.place else null)
+            if (copy) Notion.create(Store.token(app), Store.db(app), ev.title, startStr, endStr, ev.kind, null, null)
             else Notion.update(Store.token(app), ev.id, ev.title, startStr, endStr, ev.kind, ev.done)
             act.runOnUiThread {
                 Toast.makeText(act, (if (copy) "복사했습니다 → " else "옮겼습니다 → ") + "${ns.monthValue}/${ns.dayOfMonth}", Toast.LENGTH_SHORT).show()
@@ -1020,4 +1114,81 @@ fun showEventMenu(act: Activity, ev: Ev, date: LocalDate, siblings: List<Ev>, on
         }.create()
     dlg.show()
     styleDialog(act, dlg)
+}
+
+
+/** 테스트(미리보기)에서 노션 없이 본문 입력칸을 채울 때 쓴다 */
+var previewBody: String? = null
+
+private val BODY_LINE = Regex("^( *)(\\d+[.)]|[-•*]|☐|☑)(?: (.*))?$")
+
+/** 한 줄의 목록 표시를 n(번호)/b(글머리)/t(체크) 로 바꾼다. 같은 종류면 표시를 뗀다 */
+private fun setBodyMark(line: String, kind: Char): String {
+    val m = BODY_LINE.matchEntire(line)
+    val indent = m?.groupValues?.get(1) ?: line.takeWhile { it == ' ' }
+    val content = if (m != null) (m.groups[3]?.value ?: "") else line.trimStart(' ')
+    val cur = when (val mk = m?.groupValues?.get(2) ?: "") { "" -> ' '; "☐", "☑" -> 't'; else -> if (mk[0].isDigit()) 'n' else 'b' }
+    if (cur == kind) return indent + content
+    return indent + when (kind) { 'n' -> "1. "; 'b' -> "• "; else -> "☐ " } + content
+}
+
+/** 번호 목록의 숫자를 단계별로 1,2,3… 다시 매긴다(노션이 자동으로 매기는 방식과 같게) */
+private fun renumberBody(text: String): String {
+    val cnt = IntArray(3)
+    return text.split("\n").joinToString("\n") { line ->
+        val m = BODY_LINE.matchEntire(line)
+        val lv = minOf(2, (m?.groupValues?.get(1) ?: line.takeWhile { it == ' ' }).length / 3)
+        val mk = m?.groupValues?.get(2) ?: ""
+        if (mk.isNotEmpty() && mk[0].isDigit()) {
+            cnt[lv]++
+            for (i in lv + 1..2) cnt[i] = 0
+            m!!.groupValues[1] + cnt[lv] + mk.last() + (if (m.groups[3] != null) " " + m.groups[3]!!.value else " ")
+        } else {
+            for (i in lv..2) cnt[i] = 0
+            line
+        }
+    }
+}
+
+private fun cursorAfterRenumber(old: String, new: String, cur: Int): Int {
+    val c = cur.coerceIn(0, old.length)
+    val li = old.substring(0, c).count { it == '\n' }
+    val oStart = if (c == 0) 0 else old.lastIndexOf('\n', c - 1) + 1
+    val col = c - oStart
+    val oLines = old.split("\n"); val nLines = new.split("\n")
+    val nStart = nLines.take(li).sumOf { it.length + 1 }
+    val atEnd = li < oLines.size && col >= oLines[li].length
+    val nl = nLines.getOrNull(li) ?: ""
+    return nStart + if (atEnd) nl.length else minOf(col, nl.length)
+}
+
+/** 칸이 모자라면 다음 줄로 넘어가는 칩 배치 */
+class FlowLayout(c: Context) : ViewGroup(c) {
+    var hGap = 0
+    var vGap = 0
+    override fun onMeasure(wSpec: Int, hSpec: Int) {
+        val maxW = MeasureSpec.getSize(wSpec) - paddingLeft - paddingRight
+        var x = 0; var y = 0; var rowH = 0
+        for (i in 0 until childCount) {
+            val v = getChildAt(i)
+            if (v.visibility == View.GONE) continue
+            v.measure(MeasureSpec.makeMeasureSpec(maxW, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            val w = v.measuredWidth
+            if (x > 0 && x + w > maxW) { x = 0; y += rowH + vGap; rowH = 0 }
+            x += w + hGap; rowH = maxOf(rowH, v.measuredHeight)
+        }
+        setMeasuredDimension(MeasureSpec.getSize(wSpec), y + rowH + paddingTop + paddingBottom)
+    }
+    override fun onLayout(ch: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val maxW = r - l - paddingLeft - paddingRight
+        var x = 0; var y = 0; var rowH = 0
+        for (i in 0 until childCount) {
+            val v = getChildAt(i)
+            if (v.visibility == View.GONE) continue
+            val w = v.measuredWidth; val h = v.measuredHeight
+            if (x > 0 && x + w > maxW) { x = 0; y += rowH + vGap; rowH = 0 }
+            v.layout(paddingLeft + x, paddingTop + y, paddingLeft + x + w, paddingTop + y + h)
+            x += w + hGap; rowH = maxOf(rowH, h)
+        }
+    }
 }
