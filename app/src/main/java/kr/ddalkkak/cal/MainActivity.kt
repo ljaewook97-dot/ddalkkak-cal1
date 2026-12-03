@@ -628,7 +628,7 @@ class MainActivity : Activity() {
         val hol = Holidays.name(sel)
         tvDay.text = sel.format(DateTimeFormatter.ofPattern("M월 d일 EEEE", Locale.KOREAN)) + (if (hol != null) "  ·  $hol" else "")
         tvDay.setTextColor(if (hol != null) C.RED else C.TEXT)
-        if (panelOpen) buildDayRows(this, dayBox, sel, list) { load() }
+        if (panelOpen) buildDayRows(this, dayBox, sel, list, { load() })
         buildChips()
         if (!previewMode) buildDdays()
     }
