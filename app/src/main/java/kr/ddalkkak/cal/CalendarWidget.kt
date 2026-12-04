@@ -458,7 +458,11 @@ class ActionActivity : android.app.Activity() {
         super.onCreate(savedInstanceState)
         val i = intent
         val id = i.getStringExtra("toggle")
-        if (id != null) toggleDone(applicationContext, id, i.getBooleanExtra("to", true))
+        if (i.getBooleanExtra("workmode", false)) {
+            WorkModeService.start(applicationContext)
+            if (!Store.workMode(applicationContext)) android.widget.Toast.makeText(this, "지금은 업무 시간이 아니라 켜지지 않아요", android.widget.Toast.LENGTH_SHORT).show()
+        }
+        else if (id != null) toggleDone(applicationContext, id, i.getBooleanExtra("to", true))
         else startActivity(Intent(this, MainActivity::class.java).setData(i.data).putExtras(i)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         finish()

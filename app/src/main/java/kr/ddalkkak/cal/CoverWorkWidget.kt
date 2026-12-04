@@ -42,7 +42,8 @@ class CoverWorkWidget : AppWidgetProvider() {
                 Store.setOvertimeDate(ctx, if (Store.overtimeDate(ctx) == today) "" else today)
                 WidgetUpdater.render(ctx)
             }
-            ACT_TICK -> render(ctx)
+            ACT_TICK -> { WorkModeService.checkExpired(ctx); render(ctx) }
+            ACT_MODE_OFF -> { WorkModeService.stop(ctx); WidgetUpdater.render(ctx) }
             else -> super.onReceive(ctx, intent)
         }
     }
@@ -50,6 +51,7 @@ class CoverWorkWidget : AppWidgetProvider() {
     companion object {
         const val ACT_OT = "kr.ddalkkak.cal.CK_OT"
         const val ACT_TICK = "kr.ddalkkak.cal.CK_TICK"
+        const val ACT_MODE_OFF = "kr.ddalkkak.cal.CK_MODE_OFF"
         private val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         private val START = LocalTime.of(8, 0)
         private val OT_END = LocalTime.of(21, 0)
@@ -84,14 +86,24 @@ class CoverWorkWidget : AppWidgetProvider() {
             var big = ""; var label = "퇴근까지"; var sub = ""; var timerMs = -1L; var next: LocalDateTime? = null
             when {
                 off -> { big = "쉬는 날 🌿"; label = "오늘은"; next = today.plusDays(1).atStartOfDay().plusMinutes(1) }
-                nowT.isBefore(START) -> { big = "출근 전"; label = "오늘"; sub = "08:00 출근 · ${LeaveWidget.endOf(today).format(fmt)} 퇴근"; next = today.atTime(START) }
+                nowT.isBefore(START) -> { big = "출근 전"; label = "오늘"; sub = "08:00 출근"; next = today.atTime(START) }
                 nowT.isBefore(end) -> {
                     timerMs = java.time.Duration.between(now, today.atTime(end)).toMillis()
-                    sub = (if (ot) "야근 · 21:00 퇴근" else "${end.format(fmt)} 퇴근") + " · 탭: 야근"
+                    sub = "시간을 누르면 야근(21:00) 전환"
                     next = today.atTime(end)
                 }
                 else -> { big = "퇴근! 🎉"; label = "오늘 일 끝"; sub = if (!ot && nowT.isBefore(OT_END)) "야근이면 눌러서 21:00까지로" else ""; next = today.plusDays(1).atStartOfDay().plusMinutes(1) }
             }
+            rv.setTextColor(R.id.ck_date, C.TEXT)
+            rv.setTextColor(R.id.ck_clock, C.TEXT)
+            rv.setTextViewText(R.id.ck_end, if (off) "" else (if (ot) "야근 " else "퇴근 ") + end.format(fmt))
+            rv.setTextColor(R.id.ck_end, C.ACCENT)
+            val modeOn = Store.workMode(ctx)
+            rv.setTextViewText(R.id.ck_mode, if (modeOn) "● 업무모드 ON" else "○ 업무모드 OFF")
+            rv.setTextColor(R.id.ck_mode, if (modeOn) C.ACCENT else C.SUB)
+            rv.setOnClickPendingIntent(R.id.ck_mode, if (modeOn)
+                PendingIntent.getBroadcast(ctx, 915, Intent(ctx, CoverWorkWidget::class.java).setAction(ACT_MODE_OFF), FLAGS)
+                else PendingIntent.getActivity(ctx, 916, Intent(ctx, ActionActivity::class.java).putExtra("workmode", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FLAGS))
             rv.setTextViewText(R.id.ck_label, label); rv.setTextColor(R.id.ck_label, C.SUB)
             if (timerMs >= 0) {
                 rv.setViewVisibility(R.id.ck_timer, View.VISIBLE); rv.setViewVisibility(R.id.ck_big, View.GONE)

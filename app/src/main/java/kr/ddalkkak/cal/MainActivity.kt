@@ -108,6 +108,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (Store.workMode(this)) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (styleSig.isNotEmpty() && styleSig != sig()) { styleSig = sig(); recreate(); return }
         styleSig = sig()
         Repo.refreshKinds(this) { buildChips() }
