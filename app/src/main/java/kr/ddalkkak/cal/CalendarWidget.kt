@@ -458,7 +458,11 @@ class ActionActivity : android.app.Activity() {
         super.onCreate(savedInstanceState)
         val i = intent
         val id = i.getStringExtra("toggle")
-        if (i.getBooleanExtra("workmode", false)) {
+        if (i.getBooleanExtra("workmode", false) && !android.provider.Settings.canDrawOverlays(this)) {
+            // 화면을 켜 두려면 '다른 앱 위에 표시' 권한이 한 번 필요하다
+            android.widget.Toast.makeText(this, "‘다른 앱 위에 표시’를 허용한 뒤 업무모드를 다시 눌러 주세요", android.widget.Toast.LENGTH_LONG).show()
+            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } else if (i.getBooleanExtra("workmode", false)) {
             WorkModeService.start(applicationContext)
             if (!Store.workMode(applicationContext)) android.widget.Toast.makeText(this, "지금은 업무 시간이 아니라 켜지지 않아요", android.widget.Toast.LENGTH_SHORT).show()
         }
