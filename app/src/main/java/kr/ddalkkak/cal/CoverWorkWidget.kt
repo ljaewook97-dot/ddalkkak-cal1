@@ -94,6 +94,7 @@ class CoverWorkWidget : AppWidgetProvider() {
                 }
                 else -> { big = "퇴근! 🎉"; label = "오늘 일 끝"; sub = if (!ot && nowT.isBefore(OT_END)) "야근이면 눌러서 21:00까지로" else ""; next = today.plusDays(1).atStartOfDay().plusMinutes(1) }
             }
+            rv.setTextViewText(R.id.ck_date, today.format(java.time.format.DateTimeFormatter.ofPattern("MM.dd(E)", java.util.Locale.KOREAN)))
             rv.setTextColor(R.id.ck_date, C.TEXT)
             rv.setTextColor(R.id.ck_clock, C.TEXT)
             rv.setTextViewText(R.id.ck_end, if (off) "" else (if (ot) "야근 " else "퇴근 ") + end.format(fmt))

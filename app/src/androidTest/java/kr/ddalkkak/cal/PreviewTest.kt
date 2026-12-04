@@ -104,6 +104,8 @@ class PreviewTest {
             val rvK = CoverWorkWidget.build(ctx, java.time.LocalDate.now().atTime(hh, 12), 85, false)
             val pK = FrameLayout(ctx)
             val vK = rvK.apply(ctx, pK)
+            // 실시간 시계는 화면에 붙기 전엔 비어 있어서, 미리보기에서만 시각 글자를 직접 넣는다
+            vK.findViewById<android.widget.TextView>(R.id.ck_clock).text = "%02d:12".format(hh)
             val lstK = vK.findViewById<android.widget.ListView>(R.id.ck_list)
             val hK = lstK.parent as android.view.ViewGroup
             val iK = hK.indexOfChild(lstK); hK.removeView(lstK)
