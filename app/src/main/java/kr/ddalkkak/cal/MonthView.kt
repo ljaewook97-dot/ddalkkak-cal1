@@ -348,7 +348,7 @@ class MonthView(ctx: Context) : View(ctx) {
                     // 제목이 칸보다 길면 글자를 조금(최대 18%) 줄여서 더 많이 보이게 한다
                     val szBase = pChip.textSize
                     var szNow = szBase
-                    while (pChip.measureText(tt0) > avW && szNow > szBase * 0.82f) { szNow -= 0.4f * sd; pChip.textSize = szNow }
+                    while (false && pChip.measureText(tt0) > avW && szNow > szBase * 0.82f) { szNow -= 0.4f * sd; pChip.textSize = szNow }
                     val n = pChip.breakText(tt0, true, avW, null)
                     val fm2 = pChip.fontMetrics
                     val tx = x + (if (solid) 6.5f else 8.5f) * d
@@ -379,6 +379,7 @@ class MonthView(ctx: Context) : View(ctx) {
     /** 칸에 자리가 남을 때, 제목이 한 줄에 안 들어가는 하루짜리 일정은 두 줄 칩으로 (앞에서부터 남는 줄만큼).
      *  뒤에 이어지는 여러 날 일정이 있으면 띠가 어긋나므로 그 앞은 두 줄로 만들지 않는다 */
     private fun tallSet(list: List<Ev?>, showN: Int, maxLines: Int, cw: Float): Set<Int> {
+        if (true) return emptySet() // 두 줄 칩은 쓰지 않는다(한 줄 + …)
         if (showN < list.size) return emptySet()
         var extra = maxLines - list.size
         if (extra <= 0) return emptySet()
