@@ -276,13 +276,15 @@ class MonthView(ctx: Context) : View(ctx) {
                     continue
                 }
                 val showN = if (list.size > maxLines) maxLines - 1 else list.size
+                val tall = tallSet(list, showN, maxLines, cw)
                 var ty = y + 29f * d + off
                 for (k in 0 until showN) {
                     val ev = list[k]
                     if (ev == null) { ty += lineH; continue }
                     val kc = kindColor(ev.kind)
                     val (solid, minimal) = if (evType(context, ev) == "personal") stP else stW
-                    val chipH = lineH - 2f * d
+                    val isTall = k in tall
+                    val chipH = (if (isTall) lineH * 2 else lineH) - 2f * d
                     // 여러 날짜 일정: 앞·뒤 날짜가 같은 주에 이어지면 그쪽 모서리를 직각으로 하고 칸 틈을 메운다
                     val prev = ev.isMulti() && col > 0 && ev.covers(date.minusDays(1))
                     val next = ev.isMulti() && col < 6 && ev.covers(date.plusDays(1))
@@ -327,6 +329,22 @@ class MonthView(ctx: Context) : View(ctx) {
                     var spanCols = 1
                     if (ev.isMulti()) { var cc = col; while (cc < 6 && ev.covers(date.plusDays((cc - col + 1).toLong()))) { cc++; spanCols++ } }
                     val avW = cw * spanCols - 14f * d - (if (dueMark != 0) 5f * d else 0f)
+                    if (isTall) {
+                        // 두 줄: 첫 줄은 칸 폭만큼, 나머지는 둘째 줄(넘치면 …)
+                        val fmT = pChip.fontMetrics
+                        val txT = x + (if (solid) 6.5f else 8.5f) * d
+                        val n1 = pChip.breakText(tt0, true, avW, null).coerceAtLeast(1)
+                        val rest = tt0.substring(n1).trimStart()
+                        val base1 = ty + lineH * 0.5f - 1f * d - (fmT.ascent + fmT.descent) / 2f
+                        c.drawText(tt0, 0, n1, txT, base1, pChip)
+                        if (rest.isNotEmpty()) {
+                            val n2 = pChip.breakText(rest, true, avW, null)
+                            val l2 = if (n2 < rest.length) rest.substring(0, pChip.breakText(rest, true, avW - pChip.measureText("…"), null).coerceAtLeast(1)) + "…" else rest
+                            c.drawText(l2, txT, base1 + lineH, pChip)
+                        }
+                        ty += lineH * 2
+                        continue
+                    }
                     // 제목이 칸보다 길면 글자를 조금(최대 18%) 줄여서 더 많이 보이게 한다
                     val szBase = pChip.textSize
                     var szNow = szBase
@@ -356,6 +374,22 @@ class MonthView(ctx: Context) : View(ctx) {
                 }
             }
         }
+    }
+
+    /** 칸에 자리가 남을 때, 제목이 한 줄에 안 들어가는 하루짜리 일정은 두 줄 칩으로 (앞에서부터 남는 줄만큼).
+     *  뒤에 이어지는 여러 날 일정이 있으면 띠가 어긋나므로 그 앞은 두 줄로 만들지 않는다 */
+    private fun tallSet(list: List<Ev?>, showN: Int, maxLines: Int, cw: Float): Set<Int> {
+        if (showN < list.size) return emptySet()
+        var extra = maxLines - list.size
+        if (extra <= 0) return emptySet()
+        val lastMulti = list.indexOfLast { it != null && it.isMulti() }
+        val out = HashSet<Int>()
+        for (k in list.indices) {
+            val e = list[k] ?: continue
+            if (e.isMulti() || k < lastMulti) continue
+            if (pChip.measureText(stripPrefix(e.title)) > cw - 14f * d - 5f * d) { out.add(k); if (--extra <= 0) break }
+        }
+        return out
     }
 
     /** 그 주(줄)에 공휴일이 하나라도 있으면 모든 칸의 칩을 같이 아래로 민다(칸마다 높이가 달라 띠가 끊기는 것 방지) */
@@ -399,8 +433,15 @@ class MonthView(ctx: Context) : View(ctx) {
         if (maxLines <= 0) return null
         val showN = if (list.size > maxLines) maxLines - 1 else list.size
         val top = rowTop + 29f * d + off
-        val k = ((y - top) / lineH).toInt()
-        return if (y >= top && k in 0 until showN) list[k] else null
+        if (y < top) return null
+        val tall = tallSet(list, showN, maxLines, width / 7f)
+        var acc = top
+        for (k in 0 until showN) {
+            val h = if (k in tall) lineH * 2 else lineH
+            if (y < acc + h) return list[k]
+            acc += h
+        }
+        return null
     }
 
     private fun startDrag(ev: Ev, from: LocalDate) {
