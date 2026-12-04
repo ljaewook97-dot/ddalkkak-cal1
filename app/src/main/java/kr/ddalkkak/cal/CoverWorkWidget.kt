@@ -54,20 +54,10 @@ class CoverWorkWidget : AppWidgetProvider() {
         private val START = LocalTime.of(8, 0)
         private val OT_END = LocalTime.of(21, 0)
 
-        /** (머리말, 목록): 오늘의 업무가 있으면 그것, 없으면 이번 주(일~토) 미완료 업무 */
+        /** (머리말, 목록): 오늘부터 다가오는 미완료 업무(다음 달 말까지), 날짜순 */
         fun workItems(ctx: Context, today: LocalDate = LocalDate.now()): Pair<String, List<Pair<LocalDate, Ev>>> {
-            val ws = today.minusDays((today.dayOfWeek.value % 7).toLong())
-            val yms = (0..6).map { YearMonth.from(ws.plusDays(it.toLong())) }.distinct()
-            val all = filterEvents(ctx, yms.flatMap { Store.loadCache(ctx, it) }.distinctBy { it.id }, "work", "").filter { !it.done }
-            val todayList = sortDay(ctx, today, all.filter { it.covers(today) }).map { today to it }
-            if (todayList.isNotEmpty()) return "오늘의 업무 ${todayList.size}건" to todayList
-            val seen = HashSet<String>()
-            val out = ArrayList<Pair<LocalDate, Ev>>()
-            for (i in 0..6) {
-                val d = ws.plusDays(i.toLong())
-                for (e in sortDay(ctx, d, all.filter { it.covers(d) })) if (seen.add(e.id)) out.add(d to e)
-            }
-            return "오늘 업무는 없어요 · 이번 주 업무 ${out.size}건" to out
+            val out = agendaEvents(ctx, "work", "", AGENDA_DAYS)
+            return "다가오는 업무 ${out.size}건" to out
         }
 
         fun render(ctx: Context) {
@@ -123,7 +113,7 @@ class CoverWorkWidget : AppWidgetProvider() {
             rv.setTextViewText(R.id.ck_head, head); rv.setTextColor(R.id.ck_head, C.ACCENT)
             rv.setViewVisibility(R.id.ck_empty, if (items.isEmpty()) View.VISIBLE else View.GONE)
             rv.setViewVisibility(R.id.ck_list, if (items.isEmpty()) View.GONE else View.VISIBLE)
-            rv.setTextViewText(R.id.ck_empty, "이번 주 남은 업무가 없어요 🎉"); rv.setTextColor(R.id.ck_empty, C.SUB)
+            rv.setTextViewText(R.id.ck_empty, "다가오는 업무가 없어요 🎉"); rv.setTextColor(R.id.ck_empty, C.SUB)
             val svc = Intent(ctx, CoverWorkService::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
             svc.data = Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))
             rv.setRemoteAdapter(R.id.ck_list, svc)
