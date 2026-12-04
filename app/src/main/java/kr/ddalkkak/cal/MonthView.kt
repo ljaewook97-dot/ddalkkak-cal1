@@ -348,7 +348,7 @@ class MonthView(ctx: Context) : View(ctx) {
                     // 제목이 칸보다 길면 글자를 조금(최대 18%) 줄여서 더 많이 보이게 한다
                     val szBase = pChip.textSize
                     var szNow = szBase
-                    while (false && pChip.measureText(tt0) > avW && szNow > szBase * 0.82f) { szNow -= 0.4f * sd; pChip.textSize = szNow }
+                    while (pChip.measureText(tt0) > avW && szNow > szBase * 0.75f) { szNow -= 0.4f * sd; pChip.textSize = szNow }
                     val n = pChip.breakText(tt0, true, avW, null)
                     val fm2 = pChip.fontMetrics
                     val tx = x + (if (solid) 6.5f else 8.5f) * d
