@@ -134,6 +134,10 @@
         </service>
 
         <service
+            android:name=".CoverDdayService"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <service
             android:name=".CoverWorkService"
             android:permission="android.permission.BIND_REMOTEVIEWS" />
 

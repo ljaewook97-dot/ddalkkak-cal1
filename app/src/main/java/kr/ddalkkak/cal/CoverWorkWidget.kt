@@ -56,10 +56,38 @@ class CoverWorkWidget : AppWidgetProvider() {
         private val START = LocalTime.of(8, 0)
         private val OT_END = LocalTime.of(21, 0)
 
-        /** (머리말, 목록): 오늘부터 다가오는 미완료 업무(다음 달 말까지), 날짜순 */
+        /** D-day가 찍힌 미완료 업무 (오늘 이후, 가까운 순) */
+        fun ddItems(ctx: Context, today: LocalDate = LocalDate.now()): List<Pair<LocalDate, Ev>> =
+            filterEvents(ctx, Store.ddays(ctx), "work", "").filter { !it.done && !it.startDay.isBefore(today) }
+                .sortedBy { it.startDay }.map { it.startDay to it }
+
+        /** 다가오는 미완료 업무(오늘부터 다음 달 말까지). D-day 업무는 왼쪽에 있으니 뺀다 */
         fun workItems(ctx: Context, today: LocalDate = LocalDate.now()): Pair<String, List<Pair<LocalDate, Ev>>> {
-            val out = agendaEvents(ctx, "work", "", AGENDA_DAYS)
-            return "다가오는 업무 ${out.size}건" to out
+            val ids = Store.ddays(ctx).map { it.id }.toSet()
+            val out = agendaEvents(ctx, "work", "", AGENDA_DAYS).filter { !it.second.dday && it.second.id !in ids }
+            return "다가오는 ${out.size}" to out
+        }
+
+        /** 반쪽 칸용 한 줄: ○ + (위: D-n 또는 날짜, 아래: 제목) */
+        fun halfRow(ctx: Context, items: List<Pair<LocalDate, Ev>>, i: Int, dd: Boolean): RemoteViews {
+            val (day, e) = items[i]
+            val today = LocalDate.now()
+            val row = RemoteViews(ctx.packageName, R.layout.widget_cover_half_row)
+            val sb = SpannableStringBuilder()
+            val lab = if (dd) ddayLabel(day, today) else agendaDayLabel(day)
+            sb.append(lab)
+            sb.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(ForegroundColorSpan(if (dd) (if (day == today) C.RED else C.ACCENT) else if (day == today) C.ACCENT else C.SUB), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (e.time.isNotEmpty()) { val t = "  " + e.time; sb.append(t); sb.setSpan(ForegroundColorSpan(C.SUB), lab.length, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE) }
+            sb.append("\n")
+            val s1 = sb.length
+            sb.append(" " + stripPrefix(e.title) + " ")
+            styleLabel(ctx, sb, s1, sb.length, e)
+            row.setTextViewText(R.id.ch_txt, sb)
+            row.setTextColor(R.id.ch_chk, C.SUB)
+            row.setOnClickFillInIntent(R.id.ch_chk, Intent().putExtra("toggle", e.id).putExtra("to", true))
+            row.setOnClickFillInIntent(R.id.ch_txt, Intent().setData(Uri.parse("ddcal://day/$day/view")).putExtra("date", day.toString()))
+            return row
         }
 
         fun render(ctx: Context) {
@@ -69,7 +97,7 @@ class CoverWorkWidget : AppWidgetProvider() {
             Themes.apply(ctx)
             for (id in ids) {
                 mgr.updateAppWidget(id, build(ctx, LocalDateTime.now(), Store.widgetOpacity(ctx, id), true, id))
-                mgr.notifyAppWidgetViewDataChanged(id, R.id.ck_list)
+                mgr.notifyAppWidgetViewDataChanged(id, R.id.ck_list); mgr.notifyAppWidgetViewDataChanged(id, R.id.ck_dlist)
             }
         }
 
@@ -123,16 +151,23 @@ class CoverWorkWidget : AppWidgetProvider() {
             rv.setViewVisibility(R.id.ck_bar, if (timerMs >= 0) View.VISIBLE else View.GONE)
 
             val (head, items) = workItems(ctx, today)
+            val dds = ddItems(ctx, today)
             rv.setTextViewText(R.id.ck_head, head); rv.setTextColor(R.id.ck_head, C.ACCENT)
+            rv.setTextViewText(R.id.ck_dhead, "D-day ${dds.size}"); rv.setTextColor(R.id.ck_dhead, C.RED)
             rv.setViewVisibility(R.id.ck_empty, if (items.isEmpty()) View.VISIBLE else View.GONE)
             rv.setViewVisibility(R.id.ck_list, if (items.isEmpty()) View.GONE else View.VISIBLE)
-            rv.setTextViewText(R.id.ck_empty, "다가오는 업무가 없어요 🎉"); rv.setTextColor(R.id.ck_empty, C.SUB)
-            val svc = Intent(ctx, CoverWorkService::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-            svc.data = Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))
-            rv.setRemoteAdapter(R.id.ck_list, svc)
-            rv.setPendingIntentTemplate(R.id.ck_list, PendingIntent.getActivity(ctx, 960 + widgetId,
-                Intent(ctx, ActionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE))
+            rv.setViewVisibility(R.id.ck_dempty, if (dds.isEmpty()) View.VISIBLE else View.GONE)
+            rv.setViewVisibility(R.id.ck_dlist, if (dds.isEmpty()) View.GONE else View.VISIBLE)
+            rv.setTextViewText(R.id.ck_empty, "없어요 🎉"); rv.setTextColor(R.id.ck_empty, C.SUB)
+            rv.setTextViewText(R.id.ck_dempty, "D-day 업무가 없어요"); rv.setTextColor(R.id.ck_dempty, C.SUB)
+            for ((listId, cls, code) in listOf(Triple(R.id.ck_list, CoverWorkService::class.java, 960), Triple(R.id.ck_dlist, CoverDdayService::class.java, 970))) {
+                val svc = Intent(ctx, cls).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                svc.data = Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))
+                rv.setRemoteAdapter(listId, svc)
+                rv.setPendingIntentTemplate(listId, PendingIntent.getActivity(ctx, code + widgetId,
+                    Intent(ctx, ActionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE))
+            }
             rv.setOnClickPendingIntent(R.id.ck_top, PendingIntent.getBroadcast(ctx, 913, Intent(ctx, CoverWorkWidget::class.java).setAction(ACT_OT), FLAGS))
 
             if (schedule && next != null) {
@@ -159,7 +194,28 @@ class CoverWorkService : android.widget.RemoteViewsService() {
             override fun onDestroy() {}
             override fun getCount() = items.size
             override fun getViewAt(position: Int): RemoteViews =
-                if (position in items.indices) CoverWeekWidget.listRow(ctx, items, position) else RemoteViews(ctx.packageName, R.layout.widget_cover_row)
+                if (position in items.indices) CoverWorkWidget.halfRow(ctx, items, position, false) else RemoteViews(ctx.packageName, R.layout.widget_cover_half_row)
+            override fun getLoadingView(): RemoteViews? = null
+            override fun getViewTypeCount() = 1
+            override fun getItemId(position: Int) = position.toLong()
+            override fun hasStableIds() = false
+        }
+    }
+}
+
+/** 커버 업무 위젯 왼쪽: D-day 업무 목록 */
+class CoverDdayService : android.widget.RemoteViewsService() {
+    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
+        val ctx = applicationContext
+        return object : RemoteViewsFactory {
+            var items: List<Pair<LocalDate, Ev>> = emptyList()
+            fun load() { Themes.apply(ctx); items = CoverWorkWidget.ddItems(ctx) }
+            override fun onCreate() = load()
+            override fun onDataSetChanged() = load()
+            override fun onDestroy() {}
+            override fun getCount() = items.size
+            override fun getViewAt(position: Int): RemoteViews =
+                if (position in items.indices) CoverWorkWidget.halfRow(ctx, items, position, true) else RemoteViews(ctx.packageName, R.layout.widget_cover_half_row)
             override fun getLoadingView(): RemoteViews? = null
             override fun getViewTypeCount() = 1
             override fun getItemId(position: Int) = position.toLong()
