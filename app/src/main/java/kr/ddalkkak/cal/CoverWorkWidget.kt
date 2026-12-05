@@ -77,12 +77,16 @@ class CoverWorkWidget : AppWidgetProvider() {
             val today = LocalDate.now()
             val row = RemoteViews(ctx.packageName, R.layout.widget_cover_half_row)
             val sb = SpannableStringBuilder()
-            val lab = if (dd) ddayLabel(day, today) else agendaDayLabel(day)
+            // 앞 항목과 같은 날이면 날짜(D-n)는 한 번만 쓴다
+            val same = i > 0 && items[i - 1].first == day
+            val lab = if (same) "" else if (dd) ddayLabel(day, today) else agendaDayLabel(day)
             sb.append(lab)
-            sb.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            sb.setSpan(ForegroundColorSpan(if (dd) (if (day == today) C.RED else C.ACCENT) else if (day == today) C.ACCENT else C.SUB), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            if (e.time.isNotEmpty()) { val t = "  " + e.time; sb.append(t); sb.setSpan(ForegroundColorSpan(C.SUB), lab.length, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE) }
-            sb.append("\n")
+            if (lab.isNotEmpty()) {
+                sb.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.setSpan(ForegroundColorSpan(if (dd) (if (day == today) C.RED else C.ACCENT) else if (day == today) C.ACCENT else C.SUB), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            if (e.time.isNotEmpty()) { val t = (if (lab.isEmpty()) "" else "  ") + e.time; val st = sb.length; sb.append(t); sb.setSpan(ForegroundColorSpan(C.SUB), st, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE) }
+            if (sb.isNotEmpty()) sb.append("\n")
             val s1 = sb.length
             sb.append(" " + stripPrefix(e.title) + " ")
             styleLabel(ctx, sb, s1, sb.length, e)
