@@ -45,7 +45,17 @@ class CoverWorkWidget : AppWidgetProvider() {
                 Store.setOvertimeDate(ctx, if (Store.overtimeDate(ctx) == today) "" else today)
                 WidgetUpdater.render(ctx)
             }
-            Intent.ACTION_POWER_CONNECTED, Intent.ACTION_POWER_DISCONNECTED -> render(ctx)
+            Intent.ACTION_POWER_CONNECTED, Intent.ACTION_POWER_DISCONNECTED -> {
+                // 꽂는 순간엔 폰의 충전 상태가 아직 안 바뀐 경우가 있어, 몇 초 동안 여러 번 다시 읽는다
+                val pr = goAsync()
+                val app = ctx.applicationContext
+                Thread {
+                    try {
+                        render(app)
+                        for (ms in longArrayOf(1500, 2500, 4000)) { Thread.sleep(ms); render(app) }
+                    } catch (e: Exception) { } finally { pr.finish() }
+                }.start()
+            }
             ACT_TICK -> { WorkModeService.checkExpired(ctx); render(ctx) }
             ACT_MODE_OFF -> { WorkModeService.stop(ctx); WidgetUpdater.render(ctx) }
             else -> super.onReceive(ctx, intent)
@@ -203,7 +213,7 @@ class CoverWorkWidget : AppWidgetProvider() {
             if (schedule && next != null) {
                 try {
                     val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-                    val at = minOf(next.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() + 1000, System.currentTimeMillis() + 10 * 60 * 1000)
+                    val at = minOf(next.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() + 1000, System.currentTimeMillis() + 5 * 60 * 1000)
                     am.set(AlarmManager.RTC, at, PendingIntent.getBroadcast(ctx, 914, Intent(ctx, CoverWorkWidget::class.java).setAction(ACT_TICK), FLAGS))
                 } catch (e: Exception) { }
             }
