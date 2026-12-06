@@ -107,10 +107,12 @@ class CoverWorkWidget : AppWidgetProvider() {
             if (lv < 0 || sc <= 0) return "" to C.SUB
             val pct = lv * 100 / sc
             val st = b.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1)
-            val plugged = b.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0
+            val src = b.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0)
+            val plugged = src != 0 // 유선·USB·무선 모두
+            val wl = if (src and android.os.BatteryManager.BATTERY_PLUGGED_WIRELESS != 0) "무선 " else ""
             return when {
-                st == android.os.BatteryManager.BATTERY_STATUS_FULL && plugged -> "⚡ 충전 완료 $pct%" to C.ACCENT
-                st == android.os.BatteryManager.BATTERY_STATUS_CHARGING || plugged -> "⚡ 충전중 $pct%" to C.ACCENT
+                st == android.os.BatteryManager.BATTERY_STATUS_FULL && plugged -> "⚡ ${wl}충전 완료 $pct%" to C.ACCENT
+                st == android.os.BatteryManager.BATTERY_STATUS_CHARGING || plugged -> "⚡ ${wl}충전중 $pct%" to C.ACCENT
                 pct <= 15 -> "🪫 $pct%" to C.RED
                 else -> "🔋 $pct%" to C.SUB
             }
