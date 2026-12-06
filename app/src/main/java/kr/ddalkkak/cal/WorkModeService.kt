@@ -22,6 +22,15 @@ class WorkModeService : Service() {
     private var wl: PowerManager.WakeLock? = null
     private val h = Handler(Looper.getMainLooper())
     private var overlay: android.view.View? = null
+    private var lastBatt = ""
+    private val battRx = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            // 잔량·충전 상태가 바뀔 때만 위젯 갱신 (실행 중인 동안 즉시 반응)
+            val key = "${i.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)}/${i.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0)}/${i.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, 0)}"
+            if (key != lastBatt) { lastBatt = key; CoverWorkWidget.render(c) }
+        }
+    }
+    private var battOn = false
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -47,6 +56,7 @@ class WorkModeService : Service() {
             wl = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.SCREEN_DIM_WAKE_LOCK, "ddalkkak:workmode").also { it.acquire(ms) }
         } catch (e: Exception) { }
         addOverlay()
+        if (!battOn) { try { registerReceiver(battRx, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)); battOn = true } catch (e: Exception) { } }
         h.removeCallbacksAndMessages(null)
         h.postDelayed({ stop(this) ; WidgetUpdater.render(this) }, ms)
         return START_NOT_STICKY
@@ -55,6 +65,7 @@ class WorkModeService : Service() {
     override fun onDestroy() {
         h.removeCallbacksAndMessages(null)
         removeOverlay()
+        if (battOn) { try { unregisterReceiver(battRx) } catch (e: Exception) { }; battOn = false }
         try { wl?.let { if (it.isHeld) it.release() } } catch (e: Exception) { }
         super.onDestroy()
     }
