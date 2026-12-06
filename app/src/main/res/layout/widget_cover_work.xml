@@ -9,7 +9,10 @@
     <LinearLayout android:id="@+id/ck_top" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
       <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="bottom">
         <TextClock android:id="@+id/ck_clock" android:layout_width="wrap_content" android:layout_height="wrap_content" android:format12Hour="HH:mm" android:format24Hour="HH:mm" android:textSize="44sp" android:textStyle="bold" android:textColor="#e8edf5"/>
-        <TextView android:id="@+id/ck_end" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="right" android:paddingBottom="8dp" android:textSize="16sp" android:textStyle="bold" android:textColor="#8b97ad"/>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="right" android:paddingBottom="6dp">
+          <TextView android:id="@+id/ck_end" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="16sp" android:textStyle="bold" android:textColor="#8b97ad"/>
+          <TextView android:id="@+id/ck_batt" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textSize="14sp" android:textStyle="bold" android:textColor="#8b97ad"/>
+        </LinearLayout>
       </LinearLayout>
       <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
         <TextView android:id="@+id/ck_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="퇴근까지" android:textSize="14sp" android:textColor="#8b97ad"/>

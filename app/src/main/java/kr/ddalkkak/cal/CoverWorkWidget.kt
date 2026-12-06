@@ -45,6 +45,7 @@ class CoverWorkWidget : AppWidgetProvider() {
                 Store.setOvertimeDate(ctx, if (Store.overtimeDate(ctx) == today) "" else today)
                 WidgetUpdater.render(ctx)
             }
+            Intent.ACTION_POWER_CONNECTED, Intent.ACTION_POWER_DISCONNECTED -> render(ctx)
             ACT_TICK -> { WorkModeService.checkExpired(ctx); render(ctx) }
             ACT_MODE_OFF -> { WorkModeService.stop(ctx); WidgetUpdater.render(ctx) }
             else -> super.onReceive(ctx, intent)
@@ -97,6 +98,24 @@ class CoverWorkWidget : AppWidgetProvider() {
             return row
         }
 
+        /** 배터리 글자와 색: (예) "⚡ 충전중 82%" / "🔋 82%" — 15% 이하이고 충전 중이 아니면 빨간색 */
+        fun batteryInfo(ctx: Context): Pair<String, Int> {
+            val b = ctx.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                ?: return "" to C.SUB
+            val lv = b.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
+            val sc = b.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100)
+            if (lv < 0 || sc <= 0) return "" to C.SUB
+            val pct = lv * 100 / sc
+            val st = b.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1)
+            val plugged = b.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0
+            return when {
+                st == android.os.BatteryManager.BATTERY_STATUS_FULL && plugged -> "⚡ 충전 완료 $pct%" to C.ACCENT
+                st == android.os.BatteryManager.BATTERY_STATUS_CHARGING || plugged -> "⚡ 충전중 $pct%" to C.ACCENT
+                pct <= 15 -> "🪫 $pct%" to C.RED
+                else -> "🔋 $pct%" to C.SUB
+            }
+        }
+
         fun render(ctx: Context) {
             val mgr = AppWidgetManager.getInstance(ctx)
             val ids = mgr.getAppWidgetIds(ComponentName(ctx, CoverWorkWidget::class.java))
@@ -134,6 +153,8 @@ class CoverWorkWidget : AppWidgetProvider() {
             rv.setTextColor(R.id.ck_clock, C.TEXT)
             rv.setTextViewText(R.id.ck_end, if (off) "" else (if (ot) "야근 " else "퇴근 ") + end.format(fmt))
             rv.setTextColor(R.id.ck_end, C.ACCENT)
+            val (bt, bc) = batteryInfo(ctx)
+            rv.setTextViewText(R.id.ck_batt, bt); rv.setTextColor(R.id.ck_batt, bc)
             val modeOn = Store.workMode(ctx)
             rv.setTextViewText(R.id.ck_mode, if (modeOn) "● 업무모드 ON" else "○ 업무모드 OFF")
             rv.setTextColor(R.id.ck_mode, if (modeOn) C.ACCENT else C.SUB)
@@ -180,7 +201,7 @@ class CoverWorkWidget : AppWidgetProvider() {
             if (schedule && next != null) {
                 try {
                     val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-                    val at = next.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() + 1000
+                    val at = minOf(next.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() + 1000, System.currentTimeMillis() + 10 * 60 * 1000)
                     am.set(AlarmManager.RTC, at, PendingIntent.getBroadcast(ctx, 914, Intent(ctx, CoverWorkWidget::class.java).setAction(ACT_TICK), FLAGS))
                 } catch (e: Exception) { }
             }
