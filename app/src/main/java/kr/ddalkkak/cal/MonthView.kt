@@ -463,7 +463,11 @@ class MonthView(ctx: Context) : View(ctx) {
 
     override fun onDragEvent(e: DragEvent): Boolean {
         when (e.action) {
-            DragEvent.ACTION_DRAG_STARTED -> return dragEv != null
+            DragEvent.ACTION_DRAG_STARTED -> {
+                // 아래 일정 목록에서 끌어 온 경우도 받는다
+                (e.localState as? EvDrag)?.let { dragEv = it.ev; dragFrom = it.from }
+                return dragEv != null
+            }
             DragEvent.ACTION_DRAG_ENTERED, DragEvent.ACTION_DRAG_LOCATION -> {
                 hover = cellAt(e.x, e.y)
                 invalidate()

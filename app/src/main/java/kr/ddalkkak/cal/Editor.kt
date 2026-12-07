@@ -236,7 +236,32 @@ fun buildDayRows(act: Activity, box: LinearLayout, date: LocalDate, all: List<Ev
         }
         row.tag = ev.id
         row.setOnClickListener { showEditor(act, ev, date, onChanged) }
-        row.setOnLongClickListener { showEventMenu(act, ev, date, list, onChanged); true }
+        // 길게 누르면 달력의 다른 날짜로 끌어서 옮긴다. 끌지 않고 그냥 떼면 복제·복사·삭제 메뉴
+        row.setOnLongClickListener {
+            val chip = TextView(act).apply {
+                text = stripPrefix(ev.title); textSize = 12f; setTextColor(C.TEXT)
+                setPadding(act.dp(10), act.dp(5), act.dp(10), act.dp(5))
+                background = rounded(act, C.SEL, 6)
+            }
+            chip.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            chip.layout(0, 0, chip.measuredWidth, chip.measuredHeight)
+            row.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            row.alpha = 0.5f
+            row.startDragAndDrop(android.content.ClipData.newPlainText("ev", ev.id), View.DragShadowBuilder(chip), EvDrag(ev, date), 0)
+            true
+        }
+        row.setOnDragListener { v, e ->
+            val mine = (e.localState as? EvDrag)?.ev?.id == ev.id
+            when (e.action) {
+                android.view.DragEvent.ACTION_DRAG_STARTED -> mine
+                android.view.DragEvent.ACTION_DRAG_ENDED -> {
+                    v.alpha = 1f
+                    if (mine && !e.result) showEventMenu(act, ev, date, list, onChanged)
+                    true
+                }
+                else -> mine
+            }
+        }
         if (list.size > 1) {
             val grip = TextView(act).apply {
                 text = "≡"
@@ -1235,11 +1260,14 @@ fun showMonthPicker(act: Activity, cur: java.time.YearMonth, onPick: (java.time.
 }
 
 /** 처음 일정이 보일 때 한 번만: 끌어서 옮기기 안내 */
+/** 일정 상세 칸에서 달력으로 끌 때 실려 가는 정보 */
+class EvDrag(val ev: Ev, val from: LocalDate)
+
 fun showDragHintOnce(act: Activity) {
     if (Store.dragHintShown(act)) return
     Store.setDragHintShown(act)
     val d = dialogBuilder(act).setCustomTitle(titleView(act, "💡 이렇게도 쓸 수 있어요"))
-        .setMessage("• 달력의 일정을 길게 누른 채 다른 날짜로 끌면 날짜가 옮겨져요\n• 일정을 길게 누르면 복제·복사·삭제 메뉴가 나와요\n• 날짜 칸을 길게 누르면 그 날 새 일정을 바로 만들어요\n• 달력 위 년·월을 누르면 원하는 달로 바로 이동해요")
+        .setMessage("• 달력의 일정을 길게 누른 채 다른 날짜로 끌면 날짜가 옮겨져요\n• 아래 일정 목록에서도 일정을 길게 눌러 달력의 날짜로 끌 수 있어요. 끌지 않고 손을 떼면 복제·복사·삭제 메뉴가 나와요\n• 날짜 칸을 길게 누르면 그 날 새 일정을 바로 만들어요\n• 달력 위 년·월을 누르면 원하는 달로 바로 이동해요")
         .setPositiveButton("알겠어요", null).create()
     d.show(); styleDialog(act, d)
 }
