@@ -38,9 +38,9 @@ fun rounded(ctx: Context, color: Int, radiusDp: Int): GradientDrawable =
 private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
-private fun dialogBuilder(act: Activity) = AlertDialog.Builder(act, if (C.LIGHT) android.R.style.Theme_Material_Light_Dialog_Alert else android.R.style.Theme_Material_Dialog_Alert)
+fun dialogBuilder(act: Activity) = AlertDialog.Builder(act, if (C.LIGHT) android.R.style.Theme_Material_Light_Dialog_Alert else android.R.style.Theme_Material_Dialog_Alert)
 
-private fun titleView(act: Activity, text: String) = TextView(act).apply {
+fun titleView(act: Activity, text: String) = TextView(act).apply {
     this.text = text
     textSize = 20f
     setTextColor(C.TEXT)
@@ -120,7 +120,7 @@ private fun styleSheet(act: Activity, dlg: AlertDialog) {
     }
 }
 
-private fun styleDialog(act: Activity, dlg: AlertDialog) {
+fun styleDialog(act: Activity, dlg: AlertDialog) {
     dlg.window?.setBackgroundDrawable(rounded(act, C.CARD, 24))
     for (w in intArrayOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)) {
         val b = dlg.getButton(w) ?: continue
