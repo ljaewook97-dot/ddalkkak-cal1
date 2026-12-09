@@ -100,7 +100,7 @@ class PreviewTest {
             pW.addView(vW, FrameLayout.LayoutParams(-1, -1))
             save(pW, 339, 352, nm)
         }
-        for ((nm, hh) in listOf("widget_cover_work" to 14, "widget_cover_work_after" to 17, "widget_cover_work_lunch" to 12, "widget_cover_work_ot" to 19, "widget_cover_work_dusk" to 16)) {
+        for ((nm, hh) in listOf("widget_cover_work" to 14, "widget_cover_work_after" to 17, "widget_cover_work_lunch" to 12, "widget_cover_work_ot" to 19, "widget_cover_work_dusk" to 16, "widget_cover_work_soon" to 16)) {
             Store.setWeather(ctx, "3|2|-2|6|20")
             // 알림 아이콘 미리보기용: 가짜 아이콘 5개 (업무모드 켠 상태로 그린다)
             for ((n, sh) in listOf("a", "b", "c", "d", "e").withIndex()) {
@@ -114,11 +114,11 @@ class PreviewTest {
             Store.setOvertimeDate(ctx, if (nm.endsWith("_ot")) java.time.LocalDate.now().toString() else "")
             Store.setWorkMode(ctx, nm != "widget_cover_work_after")
             Store.saveDdays(ctx, filterEvents(ctx, Store.loadCache(ctx, YearMonth.now()), "work", "").filter { !it.done && !it.startDay.isBefore(java.time.LocalDate.now()) }.take(3).map { it.copy(dday = true) })
-            val rvK = CoverWorkWidget.build(ctx, java.time.LocalDate.now().atTime(hh, 12), 85, false)
+            val rvK = CoverWorkWidget.build(ctx, java.time.LocalDate.now().atTime(hh, if (nm.endsWith("_soon")) 52 else 12), 85, false)
             val pK = FrameLayout(ctx)
             val vK = rvK.apply(ctx, pK)
             // 실시간 시계는 화면에 붙기 전엔 비어 있어서, 미리보기에서만 시각 글자를 직접 넣는다
-            vK.findViewById<android.widget.TextView>(R.id.ck_clock).text = "%02d:12".format(hh)
+            vK.findViewById<android.widget.TextView>(R.id.ck_clock).text = "%02d:%02d".format(hh, if (nm.endsWith("_soon")) 52 else 12)
             for ((lid, isDd) in listOf(R.id.ck_list to false, R.id.ck_dlist to true)) {
                 val lstK = vK.findViewById<android.widget.ListView>(lid)
                 val hK = lstK.parent as android.view.ViewGroup

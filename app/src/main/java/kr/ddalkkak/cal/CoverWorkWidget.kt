@@ -92,7 +92,9 @@ class CoverWorkWidget : AppWidgetProvider() {
         }
 
         /** 출근~퇴근 막대: 지난 부분은 강조색, 식사 시간은 따로 칠해 구분 */
-        fun barBitmap(today: LocalDate, now: LocalDateTime, end: LocalTime, sunset: LocalTime? = null): android.graphics.Bitmap {
+        val SOON = 0xFFFF8A3D.toInt()
+
+        fun barBitmap(today: LocalDate, now: LocalDateTime, end: LocalTime, sunset: LocalTime? = null, soon: Boolean = false): android.graphics.Bitmap {
             val w = 720; val h = 24
             val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
             val c = android.graphics.Canvas(bmp)
@@ -124,6 +126,13 @@ class CoverWorkWidget : AppWidgetProvider() {
                     c.drawLine(xs, 0f, xs, h.toFloat(), p)
                 }
             }
+            // 퇴근 임박: 남은 구간을 주황빛으로, 끝 부분을 밝게
+            if (soon) {
+                val xn = x(now)
+                val q = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                q.shader = android.graphics.LinearGradient(xn, 0f, w.toFloat(), 0f, (SOON and 0xFFFFFF) or 0x55000000, SOON, android.graphics.Shader.TileMode.CLAMP)
+                c.save(); c.clipRect(xn, 0f, w.toFloat(), h.toFloat()); c.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), 12f, 12f, q); c.restore()
+            }
             return bmp
         }
 
@@ -145,24 +154,53 @@ class CoverWorkWidget : AppWidgetProvider() {
             val today = LocalDate.now()
             val row = RemoteViews(ctx.packageName, R.layout.widget_cover_half_row)
             val sb = SpannableStringBuilder()
-            // 앞 항목과 같은 날이면 날짜(D-n)는 한 번만 쓴다
-            val same = i > 0 && items[i - 1].first == day
-            val lab = if (same) "" else if (dd) ddayLabel(day, today) else agendaDayLabel(day)
-            sb.append(lab)
-            if (lab.isNotEmpty()) {
-                sb.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                sb.setSpan(ForegroundColorSpan(if (dd) (if (!day.isAfter(today.plusDays(1))) C.RED else C.ACCENT) else if (day == today) C.ACCENT else C.SUB), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (dd) {
+                // D-day: 제목이 맨 앞, D-n 은 오른쪽 배지
+                val near = !day.isAfter(today.plusDays(1))
+                row.setImageViewBitmap(R.id.ch_badge, Icons.badge(ddayLabel(day, today), if (near) C.RED else C.ACCENT))
+                row.setViewVisibility(R.id.ch_badge, View.VISIBLE)
+            } else {
+                // 앞 항목과 같은 날이면 날짜는 한 번만 쓴다
+                val same = i > 0 && items[i - 1].first == day
+                val lab = if (same) "" else agendaDayLabel(day)
+                sb.append(lab)
+                if (lab.isNotEmpty()) {
+                    sb.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    sb.setSpan(ForegroundColorSpan(if (day == today) C.ACCENT else C.SUB), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    sb.setSpan(android.text.style.RelativeSizeSpan(0.85f), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                row.setViewVisibility(R.id.ch_badge, View.GONE)
             }
-            if (e.time.isNotEmpty()) { val t = (if (lab.isEmpty()) "" else "  ") + e.time; val st = sb.length; sb.append(t); sb.setSpan(ForegroundColorSpan(C.SUB), st, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE) }
+            if (e.time.isNotEmpty()) { val t = (if (sb.isEmpty()) "" else "  ") + e.time; val st = sb.length; sb.append(t); sb.setSpan(ForegroundColorSpan(C.SUB), st, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE); sb.setSpan(android.text.style.RelativeSizeSpan(0.85f), st, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE) }
             if (sb.isNotEmpty()) sb.append("\n")
             val s1 = sb.length
-            sb.append(" " + stripPrefix(e.title) + " ")
-            styleLabel(ctx, sb, s1, sb.length, e)
+            sb.append(stripPrefix(e.title))
+            sb.setSpan(ForegroundColorSpan(C.TEXT), s1, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
             row.setTextViewText(R.id.ch_txt, sb)
+            row.setImageViewBitmap(R.id.ch_strip, Icons.strip(kindColor(e.kind)))
             row.setTextColor(R.id.ch_chk, C.SUB)
             row.setOnClickFillInIntent(R.id.ch_chk, Intent().putExtra("toggle", e.id).putExtra("to", true))
             row.setOnClickFillInIntent(R.id.ch_txt, Intent().setData(Uri.parse("ddcal://day/$day/view")).putExtra("date", day.toString()))
             return row
+        }
+
+        /** 배터리: (아이콘용 잔량·충전 여부, 글자, 색) */
+        fun batteryState(ctx: Context): Triple<Pair<Int, Boolean>, String, Int>? {
+            val b = ctx.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
+            val lv = b.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
+            val sc = b.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100)
+            if (lv < 0 || sc <= 0) return null
+            val pct = lv * 100 / sc
+            val st = b.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1)
+            val src = b.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0)
+            val plugged = src != 0
+            val wl = if (src and android.os.BatteryManager.BATTERY_PLUGGED_WIRELESS != 0) "무선 " else ""
+            return when {
+                st == android.os.BatteryManager.BATTERY_STATUS_FULL && plugged -> Triple(pct to true, "${wl}충전 완료 $pct%", C.ACCENT)
+                st == android.os.BatteryManager.BATTERY_STATUS_CHARGING || plugged -> Triple(pct to true, "${wl}충전중 $pct%", C.ACCENT)
+                pct <= 15 -> Triple(pct to false, "$pct%", C.RED)
+                else -> Triple(pct to false, "$pct%", C.SUB)
+            }
         }
 
         /** 배터리 글자와 색: (예) "⚡ 충전중 82%" / "🔋 82%" — 15% 이하이고 충전 중이 아니면 빨간색 */
@@ -213,7 +251,7 @@ class CoverWorkWidget : AppWidgetProvider() {
                 nowT.isBefore(end) -> {
                     timerMs = java.time.Duration.between(now, today.atTime(end)).toMillis()
                     sub = "시간을 누르면 야근(21:00) 전환"
-                    next = today.atTime(end)
+                    next = if (nowT.isBefore(end.minusMinutes(10))) today.atTime(end.minusMinutes(10)) else today.atTime(end)
                 }
                 else -> { big = "퇴근! 🎉"; label = "오늘 일 끝"; sub = if (!ot && nowT.isBefore(OT_END)) "야근이면 눌러서 21:00까지로" else ""; next = today.plusDays(1).atStartOfDay().plusMinutes(1) }
             }
@@ -222,12 +260,17 @@ class CoverWorkWidget : AppWidgetProvider() {
             rv.setTextColor(R.id.ck_clock, C.TEXT)
             rv.setTextViewText(R.id.ck_end, if (off) "" else (if (ot) "야근 " else "퇴근 ") + end.format(fmt))
             rv.setTextColor(R.id.ck_end, C.ACCENT)
-            val (bt, bc) = batteryInfo(ctx)
-            rv.setTextViewText(R.id.ck_batt, bt); rv.setTextColor(R.id.ck_batt, bc)
+            val bs = batteryState(ctx)
+            if (bs != null) {
+                rv.setImageViewBitmap(R.id.ck_batti, Icons.battery(bs.first.first, bs.first.second)); rv.setInt(R.id.ck_batti, "setColorFilter", bs.third)
+                rv.setViewVisibility(R.id.ck_batti, View.VISIBLE)
+                rv.setTextViewText(R.id.ck_batt, bs.second); rv.setTextColor(R.id.ck_batt, bs.third)
+            } else { rv.setViewVisibility(R.id.ck_batti, View.GONE); rv.setTextViewText(R.id.ck_batt, "") }
             val modeOn = Store.workMode(ctx)
-            rv.setTextViewText(R.id.ck_mode, if (modeOn) "● 업무모드 ON" else "○ 업무모드 OFF")
+            rv.setTextViewText(R.id.ck_mode, "업무모드")
             rv.setTextColor(R.id.ck_mode, if (modeOn) C.ACCENT else C.SUB)
-            rv.setOnClickPendingIntent(R.id.ck_mode, if (modeOn)
+            rv.setImageViewBitmap(R.id.ck_modesw, Icons.toggle(modeOn, C.ACCENT, C.LINE))
+            rv.setOnClickPendingIntent(R.id.ck_modebox, if (modeOn)
                 PendingIntent.getBroadcast(ctx, 915, Intent(ctx, CoverWorkWidget::class.java).setAction(ACT_MODE_OFF), FLAGS)
                 else PendingIntent.getActivity(ctx, 916, Intent(ctx, ActionActivity::class.java).putExtra("workmode", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FLAGS))
             rv.setTextViewText(R.id.ck_label, label); rv.setTextColor(R.id.ck_label, C.SUB)
@@ -245,18 +288,19 @@ class CoverWorkWidget : AppWidgetProvider() {
                 rv.setViewVisibility(R.id.ck_timer, View.VISIBLE); rv.setViewVisibility(R.id.ck_big, View.GONE)
                 rv.setChronometerCountDown(R.id.ck_timer, true)
                 rv.setChronometer(R.id.ck_timer, SystemClock.elapsedRealtime() + timerMs, null, true)
-                rv.setTextColor(R.id.ck_timer, C.TEXT)
+                // 퇴근 10분 전부터 주황색으로
+                rv.setTextColor(R.id.ck_timer, if (timerMs <= 10 * 60 * 1000) SOON else C.TEXT)
             } else {
                 rv.setViewVisibility(R.id.ck_timer, View.GONE); rv.setViewVisibility(R.id.ck_big, View.VISIBLE)
                 rv.setTextViewText(R.id.ck_big, big); rv.setTextColor(R.id.ck_big, C.TEXT)
             }
             val ssT = if (off) null else try { Sky.sunsetFor(ctx, today) } catch (e: Exception) { null }
-            rv.setImageViewBitmap(R.id.ck_bar, barBitmap(today, now, end, ssT))
+            rv.setImageViewBitmap(R.id.ck_bar, barBitmap(today, now, end, ssT, timerMs in 0..(10 * 60 * 1000)))
             rv.setViewVisibility(R.id.ck_bar, if (timerMs >= 0) View.VISIBLE else View.GONE)
             if (timerMs >= 0) {
                 val inBreak = BREAKS.firstOrNull { nowT >= it.first && nowT < it.second }
                 val remain = workMinutesLeft(today, now, end)
-                sub = if (inBreak != null) "🍚 식사 시간 · ${inBreak.second.format(fmt)}까지" else "실근무 ${remain / 60}시간 ${remain % 60}분 남음" + (if (ssT != null) " · 일몰 ${ssT.format(fmt)}" else "")
+                sub = if (inBreak != null) "식사 시간 · ${inBreak.second.format(fmt)}까지" else "실근무 " + (if (remain >= 60) "${remain / 60}시간 ${remain % 60}분" else "${remain}분") + " 남음" + (if (ssT != null) " · 일몰 ${ssT.format(fmt)}" else "")
             }
             rv.setTextViewText(R.id.ck_sub, sub); rv.setTextColor(R.id.ck_sub, C.SUB)
             val sky = if (off) null else try { Sky.info(ctx, today, end) } catch (e: Exception) { null }
@@ -269,8 +313,16 @@ class CoverWorkWidget : AppWidgetProvider() {
                 val light = android.graphics.Color.luminance(C.BG) > 0.5f
                 rv.setImageViewBitmap(R.id.ck_skybg, Sky.skyBg(now, ssBg, light, opacity)); rv.setViewVisibility(R.id.ck_skybg, View.VISIBLE)
             } else rv.setViewVisibility(R.id.ck_skybg, View.GONE)
-            val wx = Weather.line(ctx)
-            rv.setTextViewText(R.id.ck_wx, wx); rv.setTextColor(R.id.ck_wx, C.TEXT)
+            val wp = Weather.parts(ctx)
+            if (wp != null) {
+                rv.setImageViewBitmap(R.id.ck_wxi, Icons.weather(wp.first)); rv.setInt(R.id.ck_wxi, "setColorFilter", C.TEXT); rv.setViewVisibility(R.id.ck_wxi, View.VISIBLE)
+                rv.setImageViewBitmap(R.id.ck_popi, Icons.drop()); rv.setInt(R.id.ck_popi, "setColorFilter", C.ACCENT); rv.setViewVisibility(R.id.ck_popi, View.VISIBLE)
+                rv.setTextViewText(R.id.ck_wx, wp.second); rv.setTextViewText(R.id.ck_pop, wp.third)
+            } else {
+                rv.setViewVisibility(R.id.ck_wxi, View.GONE); rv.setViewVisibility(R.id.ck_popi, View.GONE)
+                rv.setTextViewText(R.id.ck_wx, ""); rv.setTextViewText(R.id.ck_pop, "")
+            }
+            rv.setTextColor(R.id.ck_wx, C.TEXT); rv.setTextColor(R.id.ck_pop, C.TEXT)
 
             val (head, items) = workItems(ctx, today)
             val dds = ddItems(ctx, today)

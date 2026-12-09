@@ -59,6 +59,14 @@ object Weather {
         71, 73, 75, 77, 85, 86 -> "🌨"; 95, 96, 99 -> "⛈"; else -> "🌡"
     }
 
+    /** 위젯용 나눠진 값: 날씨코드, "3° (-2/6)", 강수확률 — 오래됐으면 null */
+    fun parts(ctx: Context): Triple<Int, String, String>? {
+        val v = Store.weather(ctx).split("|")
+        if (v.size < 5 || System.currentTimeMillis() - Store.weatherAt(ctx) > 3 * 60 * 60 * 1000) return null
+        val code = v[1].toIntOrNull() ?: return null
+        return Triple(code, "${v[0]}° (${v[2]}/${v[3]})", "${v[4]}%")
+    }
+
     /** 위젯에 쓸 한 줄: (예) "🌤 3° (-2/6) ☔20%" — 받은 지 3시간이 넘으면 비운다 */
     fun line(ctx: Context): String {
         val v = Store.weather(ctx).split("|")
