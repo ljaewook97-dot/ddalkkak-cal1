@@ -234,6 +234,22 @@ class CoverWorkWidget : AppWidgetProvider() {
             }
         }
 
+        /** 위젯의 실제 가로/세로 비율 (런처가 알려 준 크기). 모르면 기본 비율 */
+        fun aspectOf(ctx: Context, id: Int): Float {
+            try {
+                val o = AppWidgetManager.getInstance(ctx).getAppWidgetOptions(id) ?: return 340f / 352f
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    @Suppress("DEPRECATION")
+                    val s = o.getParcelableArrayList<android.util.SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+                    val f = s?.firstOrNull { it.width > 0 && it.height > 0 }
+                    if (f != null) return f.width / f.height
+                }
+                val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH); val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+                if (w > 0 && h > 0) return w.toFloat() / h
+            } catch (e: Exception) { }
+            return 340f / 352f
+        }
+
         fun build(ctx: Context, now: LocalDateTime, opacity: Int, schedule: Boolean, widgetId: Int = 1): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_cover_work)
             rv.setInt(R.id.ck_bg, "setColorFilter", C.BG)
@@ -310,7 +326,7 @@ class CoverWorkWidget : AppWidgetProvider() {
             val ssBg = ssT ?: try { Sky.sunsetFor(ctx, today) } catch (e: Exception) { null }
             if (ssBg != null) {
                 val light = android.graphics.Color.luminance(C.BG) > 0.5f
-                rv.setImageViewBitmap(R.id.ck_skybg, Sky.skyBg(now, ssBg, light, opacity, try { Sky.sunriseFor(ctx, today) } catch (e: Exception) { null }, if (ot) Sky.moonPhase(today) else null)); rv.setViewVisibility(R.id.ck_skybg, View.VISIBLE)
+                rv.setImageViewBitmap(R.id.ck_skybg, Sky.skyBg(now, ssBg, light, opacity, try { Sky.sunriseFor(ctx, today) } catch (e: Exception) { null }, if (ot) Sky.moonPhase(today) else null, aspectOf(ctx, widgetId))); rv.setViewVisibility(R.id.ck_skybg, View.VISIBLE)
             } else rv.setViewVisibility(R.id.ck_skybg, View.GONE)
             val wp = Weather.parts(ctx)
             if (wp != null) {

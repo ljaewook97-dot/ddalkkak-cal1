@@ -92,8 +92,9 @@ object Sky {
     fun sunriseFor(ctx: Context, d: LocalDate): LocalTime? { val (lat, lon) = Weather.latLon(ctx); return sunrise(d, lat, lon) }
 
     /** 위젯 위쪽 하늘 배경: 낮(파랑) → 일몰 무렵(노을) → 밤(남색과 별). 아래로 갈수록 투명해진다 */
-    fun skyBg(now: java.time.LocalDateTime, ss: LocalTime, light: Boolean, opacity: Int, sr: LocalTime? = null, moon: Double? = null): Bitmap {
-        val w = 340; val h = 352
+    fun skyBg(now: java.time.LocalDateTime, ss: LocalTime, light: Boolean, opacity: Int, sr: LocalTime? = null, moon: Double? = null, aspect: Float = 340f / 352f): Bitmap {
+        // 위젯 실제 가로세로 비율로 그려야 해·달이 찌그러지지 않는다 (fitXY로 늘어나므로)
+        val h = 352; val w = (h * aspect.coerceIn(0.5f, 2f)).roundToInt()
         val bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bm)
         val t = now.toLocalTime()
