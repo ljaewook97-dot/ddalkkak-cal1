@@ -106,8 +106,26 @@ class MainActivity : Activity() {
     private var styleSig = ""
     private fun sig() = listOf(Store.theme(this), Store.chipStyle(this), Store.typeStyle(this, "personal"), Store.typeStyle(this, "work"), Store.labelPalette(this), Store.accentPick(this)).joinToString("|")
 
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
+        super.onRequestPermissionsResult(code, perms, res)
+        if (code == 77) {
+            Weather.saveLocation(this)
+            val app = applicationContext
+            Thread { Weather.refreshIfStale(app, true); WidgetUpdater.render(app) }.start()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        Weather.saveLocation(this)
+        if (!Store.locAsked(this) && checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            Store.setLocAsked(this)
+            val d = dialogBuilder(this).setCustomTitle(titleView(this, "🌤 커버 위젯에 날씨 표시"))
+                .setMessage("커버 업무 위젯에 기온과 강수확률을 보여 주려고 대략적인 위치(동네 수준)를 한 번 읽어요.\n허용하지 않으면 고양시 기준 날씨가 나와요.")
+                .setPositiveButton("허용") { _, _ -> requestPermissions(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION), 77) }
+                .setNegativeButton("나중에", null).create()
+            d.show(); styleDialog(this, d)
+        }
         if (Store.workMode(this)) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (styleSig.isNotEmpty() && styleSig != sig()) { styleSig = sig(); recreate(); return }
         styleSig = sig()

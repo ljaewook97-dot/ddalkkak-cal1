@@ -349,6 +349,15 @@ object Store {
     /** 퇴근 카운트다운 위젯: 오늘 야근(21시까지)으로 바꾼 날짜 */
     fun overtimeDate(c: Context): String = p(c).getString("ot_date", "") ?: ""
     fun setOvertimeDate(c: Context, v: String) { p(c).edit().putString("ot_date", v).apply() }
+    /** 날씨 캐시 "기온|코드|최저|최고|강수확률" 과 받은 시각, 위치("위도,경도") */
+    fun weather(c: Context): String = p(c).getString("wx", "") ?: ""
+    fun weatherAt(c: Context): Long = p(c).getLong("wx_at", 0L)
+    fun setWeather(c: Context, v: String, at: Long = System.currentTimeMillis()) { p(c).edit().putString("wx", v).putLong("wx_at", at).apply() }
+    fun loc(c: Context): String = p(c).getString("loc", "") ?: ""
+    fun setLoc(c: Context, v: String) { p(c).edit().putString("loc", v).apply() }
+    fun locAsked(c: Context): Boolean = p(c).getBoolean("loc_asked", false)
+    fun setLocAsked(c: Context) { p(c).edit().putBoolean("loc_asked", true).apply() }
+
     /** 업무 모드: 켜져 있는 동안 화면이 꺼지지 않게 한다(퇴근 시각에 자동으로 끔) */
     fun workMode(c: Context): Boolean = p(c).getBoolean("work_mode", false)
     fun setWorkMode(c: Context, v: Boolean) { p(c).edit().putBoolean("work_mode", v).apply() }

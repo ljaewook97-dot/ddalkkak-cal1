@@ -100,7 +100,8 @@ class PreviewTest {
             pW.addView(vW, FrameLayout.LayoutParams(-1, -1))
             save(pW, 339, 352, nm)
         }
-        for ((nm, hh) in listOf("widget_cover_work" to 14, "widget_cover_work_after" to 17)) {
+        for ((nm, hh) in listOf("widget_cover_work" to 14, "widget_cover_work_after" to 17, "widget_cover_work_lunch" to 12)) {
+            Store.setWeather(ctx, "3|2|-2|6|20")
             Store.saveDdays(ctx, filterEvents(ctx, Store.loadCache(ctx, YearMonth.now()), "work", "").filter { !it.done && !it.startDay.isBefore(java.time.LocalDate.now()) }.take(3).map { it.copy(dday = true) })
             val rvK = CoverWorkWidget.build(ctx, java.time.LocalDate.now().atTime(hh, 12), 85, false)
             val pK = FrameLayout(ctx)

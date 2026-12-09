@@ -32,6 +32,7 @@ class CoverWorkWidget : AppWidgetProvider() {
         Thread {
             try {
                 val s = CoverWeekWidget.weekStart(0)
+                Weather.refreshIfStale(app)
                 for (ym in listOf(YearMonth.from(s), YearMonth.from(s.plusDays(6)), YearMonth.now()).distinct()) Repo.fetchSync(app, ym)
                 render(app)
             } catch (e: Exception) { } finally { pr.finish() }
@@ -56,7 +57,11 @@ class CoverWorkWidget : AppWidgetProvider() {
                     } catch (e: Exception) { } finally { pr.finish() }
                 }.start()
             }
-            ACT_TICK -> { WorkModeService.checkExpired(ctx); render(ctx) }
+            ACT_TICK -> {
+                WorkModeService.checkExpired(ctx); render(ctx)
+                val pr = goAsync(); val app = ctx.applicationContext
+                Thread { try { Weather.refreshIfStale(app); render(app) } catch (e: Exception) { } finally { pr.finish() } }.start()
+            }
             ACT_MODE_OFF -> { WorkModeService.stop(ctx); WidgetUpdater.render(ctx) }
             else -> super.onReceive(ctx, intent)
         }
@@ -69,6 +74,42 @@ class CoverWorkWidget : AppWidgetProvider() {
         private val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         private val START = LocalTime.of(8, 0)
         private val OT_END = LocalTime.of(21, 0)
+        /** 점심 11:30–12:30, 저녁 17:00–18:00 */
+        val BREAKS = listOf(LocalTime.of(11, 30) to LocalTime.of(12, 30), LocalTime.of(17, 0) to LocalTime.of(18, 0))
+
+        private fun overlapMin(a1: LocalDateTime, a2: LocalDateTime, b1: LocalDateTime, b2: LocalDateTime): Int {
+            val s = maxOf(a1, b1); val e = minOf(a2, b2)
+            return if (e.isAfter(s)) java.time.Duration.between(s, e).toMinutes().toInt() else 0
+        }
+
+        /** 지금부터 퇴근까지 식사 시간을 뺀 실제 근무 분 */
+        fun workMinutesLeft(today: LocalDate, now: LocalDateTime, end: LocalTime): Int {
+            val e = today.atTime(end)
+            if (!e.isAfter(now)) return 0
+            var m = java.time.Duration.between(now, e).toMinutes().toInt()
+            for ((b1, b2) in BREAKS) m -= overlapMin(now, e, today.atTime(b1), today.atTime(b2))
+            return m.coerceAtLeast(0)
+        }
+
+        /** 출근~퇴근 막대: 지난 부분은 강조색, 식사 시간은 따로 칠해 구분 */
+        fun barBitmap(today: LocalDate, now: LocalDateTime, end: LocalTime): android.graphics.Bitmap {
+            val w = 720; val h = 16
+            val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(bmp)
+            val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            val t0 = today.atTime(START); val t1 = today.atTime(end)
+            val total = java.time.Duration.between(t0, t1).toMinutes().coerceAtLeast(1).toFloat()
+            fun x(t: LocalDateTime) = (java.time.Duration.between(t0, t).toMinutes().coerceIn(0, total.toLong()) / total) * w
+            p.color = C.LINE; c.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), 8f, 8f, p)
+            p.color = C.ACCENT; c.save(); c.clipRect(0f, 0f, x(now), h.toFloat()); c.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), 8f, 8f, p); c.restore()
+            for ((b1, b2) in BREAKS) {
+                val s = today.atTime(b1); val e = today.atTime(b2)
+                if (!e.isAfter(t0) || !s.isBefore(t1)) continue
+                p.color = 0xCCFFB020.toInt()
+                c.drawRect(x(maxOf(s, t0)), 2f, x(minOf(e, t1)), h - 2f, p)
+            }
+            return bmp
+        }
 
         /** D-day가 찍힌 미완료 업무 (오늘 이후, 가까운 순) */
         fun ddItems(ctx: Context, today: LocalDate = LocalDate.now()): List<Pair<LocalDate, Ev>> =
@@ -94,7 +135,7 @@ class CoverWorkWidget : AppWidgetProvider() {
             sb.append(lab)
             if (lab.isNotEmpty()) {
                 sb.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                sb.setSpan(ForegroundColorSpan(if (dd) (if (day == today) C.RED else C.ACCENT) else if (day == today) C.ACCENT else C.SUB), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.setSpan(ForegroundColorSpan(if (dd) (if (!day.isAfter(today.plusDays(1))) C.RED else C.ACCENT) else if (day == today) C.ACCENT else C.SUB), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
             if (e.time.isNotEmpty()) { val t = (if (lab.isEmpty()) "" else "  ") + e.time; val st = sb.length; sb.append(t); sb.setSpan(ForegroundColorSpan(C.SUB), st, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE) }
             if (sb.isNotEmpty()) sb.append("\n")
@@ -183,12 +224,16 @@ class CoverWorkWidget : AppWidgetProvider() {
                 rv.setViewVisibility(R.id.ck_timer, View.GONE); rv.setViewVisibility(R.id.ck_big, View.VISIBLE)
                 rv.setTextViewText(R.id.ck_big, big); rv.setTextColor(R.id.ck_big, C.TEXT)
             }
-            rv.setTextViewText(R.id.ck_sub, sub); rv.setTextColor(R.id.ck_sub, C.SUB)
-            rv.setViewVisibility(R.id.ck_sub, if (sub.isEmpty()) View.GONE else View.VISIBLE)
-            val total = java.time.Duration.between(today.atTime(START), today.atTime(end)).toMinutes().toInt().coerceAtLeast(1)
-            val passed = java.time.Duration.between(today.atTime(START), now).toMinutes().toInt().coerceIn(0, total)
-            rv.setProgressBar(R.id.ck_bar, 1000, passed * 1000 / total, false)
+            rv.setImageViewBitmap(R.id.ck_bar, barBitmap(today, now, end))
             rv.setViewVisibility(R.id.ck_bar, if (timerMs >= 0) View.VISIBLE else View.GONE)
+            if (timerMs >= 0) {
+                val inBreak = BREAKS.firstOrNull { nowT >= it.first && nowT < it.second }
+                val remain = workMinutesLeft(today, now, end)
+                sub = if (inBreak != null) "🍚 식사 시간 · ${inBreak.second.format(fmt)}까지" else "실근무 ${remain / 60}시간 ${remain % 60}분 남음"
+            }
+            rv.setTextViewText(R.id.ck_sub, sub); rv.setTextColor(R.id.ck_sub, C.SUB)
+            val wx = Weather.line(ctx)
+            rv.setTextViewText(R.id.ck_wx, wx); rv.setTextColor(R.id.ck_wx, C.TEXT)
 
             val (head, items) = workItems(ctx, today)
             val dds = ddItems(ctx, today)
