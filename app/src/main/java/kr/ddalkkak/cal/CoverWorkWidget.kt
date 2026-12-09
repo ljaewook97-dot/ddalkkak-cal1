@@ -310,7 +310,7 @@ class CoverWorkWidget : AppWidgetProvider() {
             val ssBg = ssT ?: try { Sky.sunsetFor(ctx, today) } catch (e: Exception) { null }
             if (ssBg != null) {
                 val light = android.graphics.Color.luminance(C.BG) > 0.5f
-                rv.setImageViewBitmap(R.id.ck_skybg, Sky.skyBg(now, ssBg, light, opacity, try { Sky.sunriseFor(ctx, today) } catch (e: Exception) { null })); rv.setViewVisibility(R.id.ck_skybg, View.VISIBLE)
+                rv.setImageViewBitmap(R.id.ck_skybg, Sky.skyBg(now, ssBg, light, opacity, try { Sky.sunriseFor(ctx, today) } catch (e: Exception) { null }, if (ot) Sky.moonPhase(today) else null)); rv.setViewVisibility(R.id.ck_skybg, View.VISIBLE)
             } else rv.setViewVisibility(R.id.ck_skybg, View.GONE)
             val wp = Weather.parts(ctx)
             if (wp != null) {

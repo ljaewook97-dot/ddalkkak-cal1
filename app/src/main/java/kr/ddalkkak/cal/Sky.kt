@@ -92,7 +92,7 @@ object Sky {
     fun sunriseFor(ctx: Context, d: LocalDate): LocalTime? { val (lat, lon) = Weather.latLon(ctx); return sunrise(d, lat, lon) }
 
     /** 위젯 위쪽 하늘 배경: 낮(파랑) → 일몰 무렵(노을) → 밤(남색과 별). 아래로 갈수록 투명해진다 */
-    fun skyBg(now: java.time.LocalDateTime, ss: LocalTime, light: Boolean, opacity: Int, sr: LocalTime? = null): Bitmap {
+    fun skyBg(now: java.time.LocalDateTime, ss: LocalTime, light: Boolean, opacity: Int, sr: LocalTime? = null, moon: Double? = null): Bitmap {
         val w = 340; val h = 352
         val bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bm)
@@ -122,6 +122,19 @@ object Sky {
             cv.drawCircle(x, y, 26f, sp)
             sp.shader = null; sp.color = col; sp.alpha = (a * 1.5f).toInt().coerceAtMost(255)
             cv.drawCircle(x, y, 9f, sp)
+        }
+        // 야근 밤: 위쪽 한켠(날짜와 스위치 사이)에 오늘의 달
+        if (moon != null && m >= 0) {
+            val mx = w * 0.6f; val my = 30f
+            val gp = Paint(Paint.ANTI_ALIAS_FLAG)
+            gp.shader = android.graphics.RadialGradient(mx, my, 34f, intArrayOf(0x40FFF1C4, 0x00FFF1C4), null, android.graphics.Shader.TileMode.CLAMP)
+            gp.alpha = (a * 1.6f).toInt().coerceAtMost(255)
+            cv.drawCircle(mx, my, 34f, gp)
+            val mb = moonIcon(moon)
+            val mp = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG); mp.alpha = (a * 1.6f).toInt().coerceAtMost(255)
+            cv.drawBitmap(mb, null, android.graphics.RectF(mx - 15f, my - 15f, mx + 15f, my + 15f), mp)
+            val op = Paint(Paint.ANTI_ALIAS_FLAG); op.style = Paint.Style.STROKE; op.strokeWidth = 1.2f; op.color = 0xFFFFF1C4.toInt(); op.alpha = (a * 0.8f).toInt().coerceAtMost(255)
+            cv.drawCircle(mx, my, 13.3f, op)
         }
         if (m >= 25) {
             val s = Paint(Paint.ANTI_ALIAS_FLAG); s.color = Color.WHITE
