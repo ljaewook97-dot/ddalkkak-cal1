@@ -126,7 +126,7 @@ object Sky {
         }
         // 야근 밤: 위쪽 한켠(날짜와 스위치 사이)에 오늘의 달
         if (moon != null && m >= 0) {
-            val mx = w * 0.6f; val my = 30f
+            val mx = w * 0.47f; val my = 30f
             val gp = Paint(Paint.ANTI_ALIAS_FLAG)
             gp.shader = android.graphics.RadialGradient(mx, my, 34f, intArrayOf(0x40FFF1C4, 0x00FFF1C4), null, android.graphics.Shader.TileMode.CLAMP)
             gp.alpha = (a * 1.6f).toInt().coerceAtMost(255)
