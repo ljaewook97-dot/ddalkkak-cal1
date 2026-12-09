@@ -100,7 +100,7 @@ class PreviewTest {
             pW.addView(vW, FrameLayout.LayoutParams(-1, -1))
             save(pW, 339, 352, nm)
         }
-        for ((nm, hh) in listOf("widget_cover_work" to 14, "widget_cover_work_after" to 17, "widget_cover_work_lunch" to 12)) {
+        for ((nm, hh) in listOf("widget_cover_work" to 14, "widget_cover_work_after" to 17, "widget_cover_work_lunch" to 12, "widget_cover_work_ot" to 19)) {
             Store.setWeather(ctx, "3|2|-2|6|20")
             // 알림 아이콘 미리보기용: 가짜 아이콘 5개 (업무모드 켠 상태로 그린다)
             for ((n, sh) in listOf("a", "b", "c", "d", "e").withIndex()) {
@@ -111,6 +111,7 @@ class PreviewTest {
             }
             NotifStore.setPkgs(ctx, listOf("pv.a", "pv.b", "pv.c", "pv.d", "pv.e"))
             NotifStore.testAllowed = true
+            Store.setOvertimeDate(ctx, if (nm.endsWith("_ot")) java.time.LocalDate.now().toString() else "")
             Store.setWorkMode(ctx, nm != "widget_cover_work_after")
             Store.saveDdays(ctx, filterEvents(ctx, Store.loadCache(ctx, YearMonth.now()), "work", "").filter { !it.done && !it.startDay.isBefore(java.time.LocalDate.now()) }.take(3).map { it.copy(dday = true) })
             val rvK = CoverWorkWidget.build(ctx, java.time.LocalDate.now().atTime(hh, 12), 85, false)
@@ -129,6 +130,18 @@ class PreviewTest {
             }
             pK.addView(vK, FrameLayout.LayoutParams(-1, -1))
             save(pK, 339, 352, nm)
+        }
+        run {
+            val row = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFF1B1E22.toInt()); setPadding(10, 10, 10, 10) }
+            fun line(bms: List<android.graphics.Bitmap>) {
+                val l = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+                for (b in bms) l.addView(android.widget.ImageView(ctx).apply { setImageBitmap(b) }, LinearLayout.LayoutParams(40, 40).apply { setMargins(4, 4, 4, 4) })
+                row.addView(l)
+            }
+            line(listOf(0f, 0.15f, 0.4f, 0.7f, 1f).map { Sky.sunIcon(it) })
+            line(listOf(0.01, 0.12, 0.25, 0.4, 0.5).map { Sky.moonIcon(it) })
+            line(listOf(0.6, 0.75, 0.88, 0.97).map { Sky.moonIcon(it) })
+            save(row, 240, 150, "sky_icons")
         }
         for ((nm, hh, mm, w, h) in listOf(listOf("widget_leave", 14, 12, 220, 150), listOf("widget_leave_small", 14, 12, 180, 110), listOf("widget_leave_after", 17, 30, 220, 150))) {
             val rvL = LeaveWidget.build(ctx, java.time.LocalDate.now().atTime(hh as Int, mm as Int), 85, false, h as Int)

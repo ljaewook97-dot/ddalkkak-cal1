@@ -242,6 +242,11 @@ class CoverWorkWidget : AppWidgetProvider() {
                 sub = if (inBreak != null) "🍚 식사 시간 · ${inBreak.second.format(fmt)}까지" else "실근무 ${remain / 60}시간 ${remain % 60}분 남음"
             }
             rv.setTextViewText(R.id.ck_sub, sub); rv.setTextColor(R.id.ck_sub, C.SUB)
+            val sky = if (off) null else try { Sky.info(ctx, today, end) } catch (e: Exception) { null }
+            if (sky != null) {
+                rv.setImageViewBitmap(R.id.ck_sky, sky.icon); rv.setViewVisibility(R.id.ck_sky, View.VISIBLE)
+                rv.setTextViewText(R.id.ck_skyt, sky.text); rv.setTextColor(R.id.ck_skyt, C.SUB); rv.setViewVisibility(R.id.ck_skyt, View.VISIBLE)
+            } else { rv.setViewVisibility(R.id.ck_sky, View.GONE); rv.setViewVisibility(R.id.ck_skyt, View.GONE) }
             val wx = Weather.line(ctx)
             rv.setTextViewText(R.id.ck_wx, wx); rv.setTextColor(R.id.ck_wx, C.TEXT)
 

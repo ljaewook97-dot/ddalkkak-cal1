@@ -12,6 +12,11 @@ object Weather {
     private const val DEF_LON = 126.8320
     private val http = OkHttpClient.Builder().connectTimeout(6, TimeUnit.SECONDS).readTimeout(6, TimeUnit.SECONDS).build()
 
+    fun latLon(ctx: Context): Pair<Double, Double> {
+        val ll = Store.loc(ctx).split(",")
+        return (ll.getOrNull(0)?.toDoubleOrNull() ?: DEF_LAT) to (ll.getOrNull(1)?.toDoubleOrNull() ?: DEF_LON)
+    }
+
     /** 앱이 열려 있을 때 마지막으로 알려진 대략적 위치를 저장 (권한이 있을 때만) */
     fun saveLocation(ctx: Context) {
         try {
