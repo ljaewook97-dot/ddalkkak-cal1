@@ -222,6 +222,7 @@ class CoverWorkWidget : AppWidgetProvider() {
                 if (k < icons.size) { rv.setImageViewBitmap(id, icons[k]); rv.setInt(id, "setColorFilter", C.TEXT); rv.setViewVisibility(id, View.VISIBLE) }
                 else rv.setViewVisibility(id, View.GONE)
             }
+            rv.setOnClickPendingIntent(R.id.ck_nbox, PendingIntent.getActivity(ctx, 917, Intent(ctx, NotifPickActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FLAGS))
             rv.setTextViewText(R.id.ck_nmore, "+$more"); rv.setTextColor(R.id.ck_nmore, C.SUB)
             rv.setViewVisibility(R.id.ck_nmore, if (more > 0) View.VISIBLE else View.GONE)
             if (timerMs >= 0) {

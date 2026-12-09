@@ -29,7 +29,7 @@ class NotifService : NotificationListenerService() {
         try {
             val seen = LinkedHashMap<String, Boolean>()
             val list = (activeNotifications ?: emptyArray()).filter {
-                it.packageName != packageName && !it.isOngoing && it.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY == 0
+                it.packageName != packageName && NotifStore.isAllowed(this, it.packageName) && !it.isOngoing && it.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY == 0
             }.sortedByDescending { it.postTime }
             for (s in list) if (!seen.containsKey(s.packageName)) {
                 seen[s.packageName] = true
@@ -62,6 +62,14 @@ class NotifService : NotificationListenerService() {
 
 /** 알림 아이콘 보관: 앱 목록(최신 순)과 작은 아이콘 그림 파일 */
 object NotifStore {
+    /** 기본으로 보여 줄 메신저들 (카카오톡, 삼성 메시지, 구글 메시지) — 처음엔 이것만, 이후엔 직접 고른 앱만 */
+    val DEFAULT = setOf("com.kakao.talk", "com.samsung.android.messaging", "com.google.android.apps.messaging")
+    fun allow(c: Context): Set<String> {
+        val v = c.getSharedPreferences("cal", Context.MODE_PRIVATE).getString("ni_allow", null) ?: return DEFAULT
+        return v.split(",").filter { it.isNotEmpty() }.toSet()
+    }
+    fun setAllow(c: Context, s: Set<String>) { c.getSharedPreferences("cal", Context.MODE_PRIVATE).edit().putString("ni_allow", s.joinToString(",")).putString("ni_pkgs", "").apply() }
+    fun isAllowed(c: Context, pkg: String) = pkg in allow(c)
     private fun dir(c: Context) = File(c.filesDir, "ni").also { it.mkdirs() }
     fun file(c: Context, pkg: String) = File(dir(c), pkg.replace(Regex("[^A-Za-z0-9._]"), "_") + ".png")
     fun pkgs(c: Context): List<String> = c.getSharedPreferences("cal", Context.MODE_PRIVATE).getString("ni_pkgs", "")!!.split(",").filter { it.isNotEmpty() }
