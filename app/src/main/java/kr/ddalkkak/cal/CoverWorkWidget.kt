@@ -92,21 +92,37 @@ class CoverWorkWidget : AppWidgetProvider() {
         }
 
         /** 출근~퇴근 막대: 지난 부분은 강조색, 식사 시간은 따로 칠해 구분 */
-        fun barBitmap(today: LocalDate, now: LocalDateTime, end: LocalTime): android.graphics.Bitmap {
-            val w = 720; val h = 16
+        fun barBitmap(today: LocalDate, now: LocalDateTime, end: LocalTime, sunset: LocalTime? = null): android.graphics.Bitmap {
+            val w = 720; val h = 24
             val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
             val c = android.graphics.Canvas(bmp)
             val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
             val t0 = today.atTime(START); val t1 = today.atTime(end)
             val total = java.time.Duration.between(t0, t1).toMinutes().coerceAtLeast(1).toFloat()
             fun x(t: LocalDateTime) = (java.time.Duration.between(t0, t).toMinutes().coerceIn(0, total.toLong()) / total) * w
-            p.color = C.LINE; c.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), 8f, 8f, p)
-            p.color = C.ACCENT; c.save(); c.clipRect(0f, 0f, x(now), h.toFloat()); c.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), 8f, 8f, p); c.restore()
+            p.color = C.LINE; c.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), 12f, 12f, p)
+            p.color = C.ACCENT; c.save(); c.clipRect(0f, 0f, x(now), h.toFloat()); c.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), 12f, 12f, p); c.restore()
             for ((b1, b2) in BREAKS) {
                 val s = today.atTime(b1); val e = today.atTime(b2)
                 if (!e.isAfter(t0) || !s.isBefore(t1)) continue
                 p.color = 0xCCFFB020.toInt()
-                c.drawRect(x(maxOf(s, t0)), 2f, x(minOf(e, t1)), h - 2f, p)
+                c.drawRect(x(maxOf(s, t0)), 3f, x(minOf(e, t1)), h - 3f, p)
+            }
+            // 일몰 뒤 구간: 노을 → 밤 색으로 물들이고, 일몰 지점에 작은 눈금
+            if (sunset != null) {
+                val ts = today.atTime(sunset)
+                if (ts.isAfter(t0) && ts.isBefore(t1)) {
+                    val xs = x(ts)
+                    val g = android.graphics.LinearGradient(xs, 0f, w.toFloat(), 0f, 0xFFF08A4B.toInt(), 0xFF3B3F9E.toInt(), android.graphics.Shader.TileMode.CLAMP)
+                    val q = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); q.shader = g
+                    c.save(); c.clipRect(xs, 0f, w.toFloat(), h.toFloat())
+                    q.alpha = 80; c.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), 12f, 12f, q)
+                    c.clipRect(xs, 0f, maxOf(xs, x(now)), h.toFloat())
+                    q.alpha = 255; c.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), 12f, 12f, q)
+                    c.restore()
+                    p.color = 0xFFFFFFFF.toInt(); p.strokeWidth = 4f
+                    c.drawLine(xs, 0f, xs, h.toFloat(), p)
+                }
             }
             return bmp
         }
@@ -234,19 +250,25 @@ class CoverWorkWidget : AppWidgetProvider() {
                 rv.setViewVisibility(R.id.ck_timer, View.GONE); rv.setViewVisibility(R.id.ck_big, View.VISIBLE)
                 rv.setTextViewText(R.id.ck_big, big); rv.setTextColor(R.id.ck_big, C.TEXT)
             }
-            rv.setImageViewBitmap(R.id.ck_bar, barBitmap(today, now, end))
+            val ssT = if (off) null else try { Sky.sunsetFor(ctx, today) } catch (e: Exception) { null }
+            rv.setImageViewBitmap(R.id.ck_bar, barBitmap(today, now, end, ssT))
             rv.setViewVisibility(R.id.ck_bar, if (timerMs >= 0) View.VISIBLE else View.GONE)
             if (timerMs >= 0) {
                 val inBreak = BREAKS.firstOrNull { nowT >= it.first && nowT < it.second }
                 val remain = workMinutesLeft(today, now, end)
-                sub = if (inBreak != null) "🍚 식사 시간 · ${inBreak.second.format(fmt)}까지" else "실근무 ${remain / 60}시간 ${remain % 60}분 남음"
+                sub = if (inBreak != null) "🍚 식사 시간 · ${inBreak.second.format(fmt)}까지" else "실근무 ${remain / 60}시간 ${remain % 60}분 남음" + (if (ssT != null) " · 일몰 ${ssT.format(fmt)}" else "")
             }
             rv.setTextViewText(R.id.ck_sub, sub); rv.setTextColor(R.id.ck_sub, C.SUB)
             val sky = if (off) null else try { Sky.info(ctx, today, end) } catch (e: Exception) { null }
             if (sky != null) {
                 rv.setImageViewBitmap(R.id.ck_sky, sky.icon); rv.setViewVisibility(R.id.ck_sky, View.VISIBLE)
-                rv.setTextViewText(R.id.ck_skyt, sky.text); rv.setTextColor(R.id.ck_skyt, C.SUB); rv.setViewVisibility(R.id.ck_skyt, View.VISIBLE)
-            } else { rv.setViewVisibility(R.id.ck_sky, View.GONE); rv.setViewVisibility(R.id.ck_skyt, View.GONE) }
+            } else rv.setViewVisibility(R.id.ck_sky, View.GONE)
+            // 위쪽 하늘 배경 (시간에 따라 낮·노을·밤)
+            val ssBg = ssT ?: try { Sky.sunsetFor(ctx, today) } catch (e: Exception) { null }
+            if (ssBg != null) {
+                val light = android.graphics.Color.luminance(C.BG) > 0.5f
+                rv.setImageViewBitmap(R.id.ck_skybg, Sky.skyBg(now, ssBg, light, opacity)); rv.setViewVisibility(R.id.ck_skybg, View.VISIBLE)
+            } else rv.setViewVisibility(R.id.ck_skybg, View.GONE)
             val wx = Weather.line(ctx)
             rv.setTextViewText(R.id.ck_wx, wx); rv.setTextColor(R.id.ck_wx, C.TEXT)
 

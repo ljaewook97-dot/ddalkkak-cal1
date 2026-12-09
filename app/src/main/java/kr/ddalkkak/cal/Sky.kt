@@ -84,6 +84,38 @@ object Sky {
         return bm
     }
 
+    fun sunsetFor(ctx: Context, d: LocalDate): LocalTime? { val (lat, lon) = Weather.latLon(ctx); return sunset(d, lat, lon) }
+
+    /** 위젯 위쪽 하늘 배경: 낮(파랑) → 일몰 무렵(노을) → 밤(남색과 별). 아래로 갈수록 투명해진다 */
+    fun skyBg(now: java.time.LocalDateTime, ss: LocalTime, light: Boolean, opacity: Int): Bitmap {
+        val w = 340; val h = 352
+        val bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val cv = Canvas(bm)
+        val t = now.toLocalTime()
+        val m = java.time.Duration.between(ss, t).toMinutes()
+        val (top, mid) = when {
+            m < -90 -> 0xFF3B78B8.toInt() to 0xFF2A4F78.toInt()
+            m < 25 -> 0xFFE0703C.toInt() to 0xFF7A3F86.toInt()
+            else -> 0xFF0F2350.toInt() to 0xFF1A1F3A.toInt()
+        }
+        val a = ((if (light) 0.35f else 0.6f) * opacity.coerceIn(0, 100) / 100f * 255).toInt()
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.shader = android.graphics.LinearGradient(0f, 0f, 0f, h * 0.5f,
+            intArrayOf(top, mid, mid and 0x00FFFFFF), floatArrayOf(0f, 0.55f, 1f), android.graphics.Shader.TileMode.CLAMP)
+        p.alpha = a
+        cv.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), 22f, 22f, p)
+        if (m >= 25) {
+            val s = Paint(Paint.ANTI_ALIAS_FLAG); s.color = Color.WHITE
+            val r = java.util.Random(now.toLocalDate().toEpochDay())
+            repeat(18) {
+                val x = 20f + r.nextFloat() * (w - 40); val y = 8f + r.nextFloat() * h * 0.32f
+                s.alpha = (a * (0.4f + r.nextFloat() * 0.6f) * (1f - y / (h * 0.4f))).toInt().coerceIn(0, 255)
+                cv.drawCircle(x, y, 0.6f + r.nextFloat() * 0.9f, s)
+            }
+        }
+        return bm
+    }
+
     class Info(val icon: Bitmap, val text: String)
 
     /** 퇴근(end) 때 해가 있으면 지는 해, 없으면 오늘의 달 */
