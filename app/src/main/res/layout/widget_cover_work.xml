@@ -2,7 +2,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent">
   <ImageView android:id="@+id/ck_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:src="@drawable/widget_bg_shape"/>
   <ImageView android:id="@+id/ck_skybg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:visibility="gone"/>
-  <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="14dp">
+  <LinearLayout android:id="@+id/ck_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="14dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="38dp" android:orientation="horizontal" android:gravity="center_vertical">
       <TextView android:id="@+id/ck_date" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="20sp" android:textStyle="bold" android:textColor="#e8edf5"/>
       <LinearLayout android:id="@+id/ck_modebox" android:layout_width="wrap_content" android:layout_height="38dp" android:orientation="horizontal" android:gravity="center_vertical" android:paddingLeft="10dp">

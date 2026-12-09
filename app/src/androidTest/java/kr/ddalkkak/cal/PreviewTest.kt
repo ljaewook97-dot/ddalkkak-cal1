@@ -132,6 +132,16 @@ class PreviewTest {
             save(pK, 339, 352, nm)
         }
         run {
+            // 커버 전체화면 (야근 저녁)
+            Store.setOvertimeDate(ctx, java.time.LocalDate.now().toString()); Store.setWorkMode(ctx, true)
+            val pF = FrameLayout(ctx)
+            val vF = CoverFull.view(ctx, pF, 340f / 374f, now = java.time.LocalDate.now().atTime(19, 12))
+            vF.findViewById<android.widget.TextView>(R.id.ck_clock).text = "19:12"
+            pF.addView(vF, FrameLayout.LayoutParams(-1, -1))
+            save(pF, 340, 374, "cover_full")
+            Store.setOvertimeDate(ctx, "")
+        }
+        run {
             val row = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFF1B1E22.toInt()); setPadding(10, 10, 10, 10) }
             fun line(bms: List<android.graphics.Bitmap>) {
                 val l = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }

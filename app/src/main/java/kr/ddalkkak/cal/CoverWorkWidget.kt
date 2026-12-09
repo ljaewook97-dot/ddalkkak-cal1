@@ -234,6 +234,20 @@ class CoverWorkWidget : AppWidgetProvider() {
             }
         }
 
+        /** 커버 화면(보조 디스플레이) 번호. 없으면 null */
+        fun coverDisplayId(ctx: Context): Int? = try {
+            val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
+            dm.displays.firstOrNull { it.displayId != android.view.Display.DEFAULT_DISPLAY }?.displayId
+        } catch (e: Exception) { null }
+
+        /** 전체화면 열기: 커버 화면이 있으면 커버에 띄우도록 요청한다 */
+        fun fullPi(ctx: Context): PendingIntent {
+            val i = Intent(ctx, CoverFullActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            val did = coverDisplayId(ctx)
+            val opt = if (did != null) android.app.ActivityOptions.makeBasic().setLaunchDisplayId(did).toBundle() else null
+            return PendingIntent.getActivity(ctx, 918, i, FLAGS, opt)
+        }
+
         /** 위젯의 실제 가로/세로 비율 (런처가 알려 준 크기). 모르면 기본 비율 */
         fun aspectOf(ctx: Context, id: Int): Float {
             try {
@@ -250,7 +264,7 @@ class CoverWorkWidget : AppWidgetProvider() {
             return 340f / 352f
         }
 
-        fun build(ctx: Context, now: LocalDateTime, opacity: Int, schedule: Boolean, widgetId: Int = 1): RemoteViews {
+        fun build(ctx: Context, now: LocalDateTime, opacity: Int, schedule: Boolean, widgetId: Int = 1, aspect: Float? = null): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_cover_work)
             rv.setInt(R.id.ck_bg, "setColorFilter", C.BG)
             rv.setInt(R.id.ck_bg, "setImageAlpha", opacity.coerceIn(0, 100) * 255 / 100)
@@ -326,7 +340,7 @@ class CoverWorkWidget : AppWidgetProvider() {
             val ssBg = ssT ?: try { Sky.sunsetFor(ctx, today) } catch (e: Exception) { null }
             if (ssBg != null) {
                 val light = android.graphics.Color.luminance(C.BG) > 0.5f
-                rv.setImageViewBitmap(R.id.ck_skybg, Sky.skyBg(now, ssBg, light, opacity, try { Sky.sunriseFor(ctx, today) } catch (e: Exception) { null }, if (ot) Sky.moonPhase(today) else null, aspectOf(ctx, widgetId))); rv.setViewVisibility(R.id.ck_skybg, View.VISIBLE)
+                rv.setImageViewBitmap(R.id.ck_skybg, Sky.skyBg(now, ssBg, light, opacity, try { Sky.sunriseFor(ctx, today) } catch (e: Exception) { null }, if (ot) Sky.moonPhase(today) else null, aspect ?: aspectOf(ctx, widgetId))); rv.setViewVisibility(R.id.ck_skybg, View.VISIBLE)
             } else rv.setViewVisibility(R.id.ck_skybg, View.GONE)
             val wp = Weather.parts(ctx)
             if (wp != null) {
@@ -357,7 +371,10 @@ class CoverWorkWidget : AppWidgetProvider() {
                     Intent(ctx, ActionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE))
             }
-            rv.setOnClickPendingIntent(R.id.ck_top, PendingIntent.getBroadcast(ctx, 913, Intent(ctx, CoverWorkWidget::class.java).setAction(ACT_OT), FLAGS))
+            // 시간(시계·퇴근 시각·카운트다운)을 누르면 야근 전환, 나머지 빈 곳을 누르면 커버 전체화면
+            val otPi = PendingIntent.getBroadcast(ctx, 913, Intent(ctx, CoverWorkWidget::class.java).setAction(ACT_OT), FLAGS)
+            for (vid in intArrayOf(R.id.ck_clock, R.id.ck_end, R.id.ck_timer, R.id.ck_big, R.id.ck_label)) rv.setOnClickPendingIntent(vid, otPi)
+            rv.setOnClickPendingIntent(R.id.ck_root, fullPi(ctx))
 
             if (schedule && next != null) {
                 try {

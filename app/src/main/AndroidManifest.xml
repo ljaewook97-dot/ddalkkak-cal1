@@ -59,6 +59,15 @@
             android:theme="@android:style/Theme.NoDisplay" />
 
         <activity
+            android:name=".CoverFullActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="kr.ddalkkak.cal.cover"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+
+        <activity
             android:name=".NotifPickActivity"
             android:exported="false"
             android:excludeFromRecents="true"
