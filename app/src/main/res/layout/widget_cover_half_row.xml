@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="32dp" android:orientation="horizontal" android:gravity="center_vertical">
-  <TextView android:id="@+id/ch_chk" android:layout_width="26dp" android:layout_height="32dp" android:gravity="center" android:text="○" android:textSize="15sp" android:textColor="#8b97ad"/>
-  <ImageView android:id="@+id/ch_strip" android:layout_width="3dp" android:layout_height="match_parent" android:layout_marginTop="5dp" android:layout_marginBottom="5dp" android:scaleType="fitXY"/>
-  <TextView android:id="@+id/ch_txt" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:maxLines="3" android:ellipsize="end" android:paddingLeft="7dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:textSize="13sp" android:textColor="#e8edf5"/>
-  <ImageView android:id="@+id/ch_badge" android:layout_width="wrap_content" android:layout_height="17dp" android:layout_marginLeft="4dp" android:adjustViewBounds="true" android:visibility="gone"/>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="30dp" android:orientation="horizontal" android:gravity="center_vertical">
+  <TextView android:id="@+id/ch_chk" android:layout_width="26dp" android:layout_height="30dp" android:gravity="center" android:text="○" android:textSize="15sp" android:textColor="#8b97ad"/>
+  <ImageView android:id="@+id/ch_strip" android:layout_width="3dp" android:layout_height="match_parent" android:layout_marginTop="4dp" android:layout_marginBottom="4dp" android:scaleType="fitXY"/>
+  <LinearLayout android:id="@+id/ch_body" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingLeft="7dp" android:paddingTop="3dp" android:paddingBottom="3dp">
+    <TextView android:id="@+id/ch_lab" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:textSize="11sp" android:textColor="#8b97ad" android:visibility="gone"/>
+    <TextView android:id="@+id/ch_txt" android:layout_width="match_parent" android:layout_height="19dp" android:maxLines="1" android:ellipsize="end" android:gravity="center_vertical"
+      android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="0.5sp" android:textColor="#e8edf5"/>
+  </LinearLayout>
+  <ImageView android:id="@+id/ch_badge" android:layout_width="wrap_content" android:layout_height="15dp" android:layout_marginLeft="4dp" android:adjustViewBounds="true" android:visibility="gone"/>
 </LinearLayout>

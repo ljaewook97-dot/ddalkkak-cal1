@@ -48,26 +48,21 @@ object Sky {
     }
 
     /** h: 0 = 해가 지평선에 걸침, 1 = 높이 떠 있음 */
+    /** 작은 크기에서도 해로 알아보이게: 둥근 해 전체 + 짧은 햇살, 낮을수록 주황·지평선 가까이 */
     fun sunIcon(h: Float): Bitmap {
         val bm = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bm)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        val hy = 48f
         val hh = h.coerceIn(0f, 1f)
-        val cy = hy - hh * 22f
-        val col = Color.rgb(255, (110 + 110 * hh).toInt(), (60 - 30 * hh).toInt().coerceAtLeast(20))
-        cv.save(); cv.clipRect(0f, 0f, 64f, hy)
+        val cy = 34f - hh * 8f
+        val col = Color.rgb(255, (120 + 100 * hh).toInt(), (50 + 20 * hh).toInt())
         p.color = col; cv.drawCircle(32f, cy, 12f, p)
-        if (hh > 0.45f) {
-            p.strokeWidth = 3f; p.strokeCap = Paint.Cap.ROUND
-            for (k in 0 until 8) {
-                val a = k * PI / 4
-                cv.drawLine((32 + cos(a) * 17).toFloat(), (cy + sin(a) * 17).toFloat(), (32 + cos(a) * 22).toFloat(), (cy + sin(a) * 22).toFloat(), p)
-            }
+        p.strokeWidth = 4f; p.strokeCap = Paint.Cap.ROUND
+        for (k in 0 until 8) {
+            val a = k * PI / 4
+            cv.drawLine((32 + cos(a) * 17).toFloat(), (cy + sin(a) * 17).toFloat(), (32 + cos(a) * 22).toFloat(), (cy + sin(a) * 22).toFloat(), p)
         }
-        cv.restore()
-        p.color = 0xFF8B97AD.toInt(); p.strokeWidth = 3f; p.strokeCap = Paint.Cap.ROUND
-        cv.drawLine(6f, hy + 3f, 58f, hy + 3f, p)
+        if (hh < 0.5f) { p.color = 0xFF8B97AD.toInt(); p.strokeWidth = 3.5f; cv.drawLine(4f, 60f, 60f, 60f, p) }
         return bm
     }
 

@@ -110,7 +110,7 @@ object CoverFull {
                 val (day, e) = items[k]
                 val row = CoverWorkWidget.halfRow(ctx, items, k, isDd).apply(ctx, ll)
                 row.findViewById<View>(R.id.ch_chk)?.setOnClickListener { toggleDone(ctx.applicationContext, e.id, true); onChange?.invoke() }
-                row.findViewById<View>(R.id.ch_txt)?.setOnClickListener {
+                row.findViewById<View>(R.id.ch_body)?.setOnClickListener {
                     ctx.startActivity(Intent(ctx, MainActivity::class.java).setData(Uri.parse("ddcal://day/$day/view")).putExtra("date", day.toString())
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                 }

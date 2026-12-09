@@ -153,34 +153,32 @@ class CoverWorkWidget : AppWidgetProvider() {
             val (day, e) = items[i]
             val today = LocalDate.now()
             val row = RemoteViews(ctx.packageName, R.layout.widget_cover_half_row)
-            val sb = SpannableStringBuilder()
+            val lab = SpannableStringBuilder()
             if (dd) {
-                // D-day: 제목이 맨 앞, D-n 은 오른쪽 배지
+                // D-day: 제목이 맨 앞, D-n 은 오른쪽 배지 (당일은 "오늘")
                 val near = !day.isAfter(today.plusDays(1))
-                row.setImageViewBitmap(R.id.ch_badge, Icons.badge(ddayLabel(day, today), if (near) C.RED else C.ACCENT))
+                val t = if (day == today) "오늘" else ddayLabel(day, today)
+                row.setImageViewBitmap(R.id.ch_badge, Icons.badge(t, if (near) C.RED else C.ACCENT))
                 row.setViewVisibility(R.id.ch_badge, View.VISIBLE)
             } else {
                 // 앞 항목과 같은 날이면 날짜는 한 번만 쓴다
                 val same = i > 0 && items[i - 1].first == day
-                val lab = if (same) "" else agendaDayLabel(day)
-                sb.append(lab)
-                if (lab.isNotEmpty()) {
-                    sb.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    sb.setSpan(ForegroundColorSpan(if (day == today) C.ACCENT else C.SUB), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    sb.setSpan(android.text.style.RelativeSizeSpan(0.85f), 0, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                if (!same) {
+                    val l = agendaDayLabel(day); lab.append(l)
+                    lab.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, l.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    lab.setSpan(ForegroundColorSpan(if (day == today) C.ACCENT else C.SUB), 0, l.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
                 row.setViewVisibility(R.id.ch_badge, View.GONE)
             }
-            if (e.time.isNotEmpty()) { val t = (if (sb.isEmpty()) "" else "  ") + e.time; val st = sb.length; sb.append(t); sb.setSpan(ForegroundColorSpan(C.SUB), st, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE); sb.setSpan(android.text.style.RelativeSizeSpan(0.85f), st, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE) }
-            if (sb.isNotEmpty()) sb.append("\n")
-            val s1 = sb.length
-            sb.append(stripPrefix(e.title))
-            sb.setSpan(ForegroundColorSpan(C.TEXT), s1, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            row.setTextViewText(R.id.ch_txt, sb)
+            if (e.time.isNotEmpty()) { val st = lab.length; lab.append((if (lab.isEmpty()) "" else "  ") + e.time); lab.setSpan(ForegroundColorSpan(C.SUB), st, lab.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE) }
+            if (lab.isNotEmpty()) { row.setTextViewText(R.id.ch_lab, lab); row.setViewVisibility(R.id.ch_lab, View.VISIBLE) } else row.setViewVisibility(R.id.ch_lab, View.GONE)
+            // 제목은 한 줄: 넘치면 글자를 조금 줄이고, 그래도 넘치면 "…"
+            row.setTextViewText(R.id.ch_txt, stripPrefix(e.title))
+            row.setTextColor(R.id.ch_txt, C.TEXT)
             row.setImageViewBitmap(R.id.ch_strip, Icons.strip(kindColor(e.kind)))
             row.setTextColor(R.id.ch_chk, C.SUB)
             row.setOnClickFillInIntent(R.id.ch_chk, Intent().putExtra("toggle", e.id).putExtra("to", true))
-            row.setOnClickFillInIntent(R.id.ch_txt, Intent().setData(Uri.parse("ddcal://day/$day/view")).putExtra("date", day.toString()))
+            row.setOnClickFillInIntent(R.id.ch_body, Intent().setData(Uri.parse("ddcal://day/$day/view")).putExtra("date", day.toString()))
             return row
         }
 
