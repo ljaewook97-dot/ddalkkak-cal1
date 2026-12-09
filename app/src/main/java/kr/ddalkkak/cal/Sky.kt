@@ -11,8 +11,12 @@ import kotlin.math.*
 
 /** 일몰 시각(계산식, 인터넷 불필요)과 달 모양. 퇴근 때 해가 있으면 지는 해, 야근이면 오늘의 달 */
 object Sky {
+    /** 일출 시각 */
+    fun sunrise(d: LocalDate, lat: Double, lon: Double): LocalTime? = sunTime(d, lat, lon, false)
     /** 일몰 시각 (한국 표준시). 해가 안 지는 곳이면 null */
-    fun sunset(d: LocalDate, lat: Double, lon: Double): LocalTime? {
+    fun sunset(d: LocalDate, lat: Double, lon: Double): LocalTime? = sunTime(d, lat, lon, true)
+
+    private fun sunTime(d: LocalDate, lat: Double, lon: Double, set: Boolean): LocalTime? {
         val g = 2 * PI / 365 * (d.dayOfYear - 1)
         val eq = 229.18 * (0.000075 + 0.001868 * cos(g) - 0.032077 * sin(g) - 0.014615 * cos(2 * g) - 0.040849 * sin(2 * g))
         val dec = 0.006918 - 0.399912 * cos(g) + 0.070257 * sin(g) - 0.006758 * cos(2 * g) + 0.000907 * sin(2 * g) - 0.002697 * cos(3 * g) + 0.00148 * sin(3 * g)
@@ -20,7 +24,7 @@ object Sky {
         val c = cos(Math.toRadians(90.833)) / (cos(la) * cos(dec)) - tan(la) * tan(dec)
         if (c < -1 || c > 1) return null
         val ha = Math.toDegrees(acos(c))
-        val m = (720 - 4 * (lon - ha) - eq + 540).roundToInt()
+        val m = (720 - 4 * (lon + (if (set) -ha else ha)) - eq + 540).roundToInt()
         return LocalTime.of(((m / 60) % 24 + 24) % 24, ((m % 60) + 60) % 60)
     }
 
@@ -85,9 +89,10 @@ object Sky {
     }
 
     fun sunsetFor(ctx: Context, d: LocalDate): LocalTime? { val (lat, lon) = Weather.latLon(ctx); return sunset(d, lat, lon) }
+    fun sunriseFor(ctx: Context, d: LocalDate): LocalTime? { val (lat, lon) = Weather.latLon(ctx); return sunrise(d, lat, lon) }
 
     /** 위젯 위쪽 하늘 배경: 낮(파랑) → 일몰 무렵(노을) → 밤(남색과 별). 아래로 갈수록 투명해진다 */
-    fun skyBg(now: java.time.LocalDateTime, ss: LocalTime, light: Boolean, opacity: Int): Bitmap {
+    fun skyBg(now: java.time.LocalDateTime, ss: LocalTime, light: Boolean, opacity: Int, sr: LocalTime? = null): Bitmap {
         val w = 340; val h = 352
         val bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bm)
@@ -104,6 +109,20 @@ object Sky {
             intArrayOf(top, mid, mid and 0x00FFFFFF), floatArrayOf(0f, 0.55f, 1f), android.graphics.Shader.TileMode.CLAMP)
         p.alpha = a
         cv.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), 22f, 22f, p)
+        // 해가 떠 있는 동안: 일출(왼쪽) → 일몰(오른쪽) 사이 위치에 해를 그린다. 낮을수록 아래·주황
+        if (sr != null && t.isAfter(sr) && t.isBefore(ss)) {
+            val f = java.time.Duration.between(sr, t).toMinutes().toFloat() / java.time.Duration.between(sr, ss).toMinutes().coerceAtLeast(1)
+            val x = 24f + f * (w - 48)
+            val alt = sin(PI * f).toFloat()
+            val y = 74f - alt * 56f
+            val sp = Paint(Paint.ANTI_ALIAS_FLAG)
+            val col = Color.rgb(255, (150 + 90 * alt).toInt().coerceAtMost(240), (70 + 110 * alt).toInt().coerceAtMost(180))
+            sp.shader = android.graphics.RadialGradient(x, y, 26f, intArrayOf((col and 0xFFFFFF) or 0x66000000, col and 0xFFFFFF), null, android.graphics.Shader.TileMode.CLAMP)
+            sp.alpha = (a * 1.4f).toInt().coerceAtMost(255)
+            cv.drawCircle(x, y, 26f, sp)
+            sp.shader = null; sp.color = col; sp.alpha = (a * 1.5f).toInt().coerceAtMost(255)
+            cv.drawCircle(x, y, 9f, sp)
+        }
         if (m >= 25) {
             val s = Paint(Paint.ANTI_ALIAS_FLAG); s.color = Color.WHITE
             val r = java.util.Random(now.toLocalDate().toEpochDay())

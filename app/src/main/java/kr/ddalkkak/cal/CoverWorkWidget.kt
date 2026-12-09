@@ -128,10 +128,10 @@ class CoverWorkWidget : AppWidgetProvider() {
             }
             // 퇴근 임박: 남은 구간을 주황빛으로, 끝 부분을 밝게
             if (soon) {
-                val xn = x(now)
+                val x0 = w * 0.8f
                 val q = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-                q.shader = android.graphics.LinearGradient(xn, 0f, w.toFloat(), 0f, (SOON and 0xFFFFFF) or 0x55000000, SOON, android.graphics.Shader.TileMode.CLAMP)
-                c.save(); c.clipRect(xn, 0f, w.toFloat(), h.toFloat()); c.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), 12f, 12f, q); c.restore()
+                q.shader = android.graphics.LinearGradient(x0, 0f, w.toFloat(), 0f, SOON and 0xFFFFFF, SOON, android.graphics.Shader.TileMode.CLAMP)
+                c.save(); c.clipRect(x0, 0f, w.toFloat(), h.toFloat()); c.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), 12f, 12f, q); c.restore()
             }
             return bmp
         }
@@ -299,8 +299,7 @@ class CoverWorkWidget : AppWidgetProvider() {
             rv.setViewVisibility(R.id.ck_bar, if (timerMs >= 0) View.VISIBLE else View.GONE)
             if (timerMs >= 0) {
                 val inBreak = BREAKS.firstOrNull { nowT >= it.first && nowT < it.second }
-                val remain = workMinutesLeft(today, now, end)
-                sub = if (inBreak != null) "식사 시간 · ${inBreak.second.format(fmt)}까지" else "실근무 " + (if (remain >= 60) "${remain / 60}시간 ${remain % 60}분" else "${remain}분") + " 남음" + (if (ssT != null) " · 일몰 ${ssT.format(fmt)}" else "")
+                                sub = if (inBreak != null) "식사 시간 · ${inBreak.second.format(fmt)}까지" else (if (ssT != null) "일몰 ${ssT.format(fmt)}" else "")
             }
             rv.setTextViewText(R.id.ck_sub, sub); rv.setTextColor(R.id.ck_sub, C.SUB)
             val sky = if (off) null else try { Sky.info(ctx, today, end) } catch (e: Exception) { null }
@@ -311,7 +310,7 @@ class CoverWorkWidget : AppWidgetProvider() {
             val ssBg = ssT ?: try { Sky.sunsetFor(ctx, today) } catch (e: Exception) { null }
             if (ssBg != null) {
                 val light = android.graphics.Color.luminance(C.BG) > 0.5f
-                rv.setImageViewBitmap(R.id.ck_skybg, Sky.skyBg(now, ssBg, light, opacity)); rv.setViewVisibility(R.id.ck_skybg, View.VISIBLE)
+                rv.setImageViewBitmap(R.id.ck_skybg, Sky.skyBg(now, ssBg, light, opacity, try { Sky.sunriseFor(ctx, today) } catch (e: Exception) { null })); rv.setViewVisibility(R.id.ck_skybg, View.VISIBLE)
             } else rv.setViewVisibility(R.id.ck_skybg, View.GONE)
             val wp = Weather.parts(ctx)
             if (wp != null) {
