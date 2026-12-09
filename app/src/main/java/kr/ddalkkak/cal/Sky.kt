@@ -95,11 +95,12 @@ object Sky {
         val t = now.toLocalTime()
         val m = java.time.Duration.between(ss, t).toMinutes()
         val (top, mid) = when {
-            m < -90 -> 0xFF3B78B8.toInt() to 0xFF2A4F78.toInt()
+            m < -90 -> 0xFF6BB8F0.toInt() to 0xFF4A8CC8.toInt()   // 낮: 밝은 하늘색
             m < 25 -> 0xFFE0703C.toInt() to 0xFF7A3F86.toInt()
             else -> 0xFF0F2350.toInt() to 0xFF1A1F3A.toInt()
         }
-        val a = ((if (light) 0.35f else 0.6f) * opacity.coerceIn(0, 100) / 100f * 255).toInt()
+        val day = m < -90
+        val a = ((if (light) 0.35f else if (day) 0.72f else 0.6f) * opacity.coerceIn(0, 100) / 100f * 255).toInt()
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         p.shader = android.graphics.LinearGradient(0f, 0f, 0f, h * 0.5f,
             intArrayOf(top, mid, mid and 0x00FFFFFF), floatArrayOf(0f, 0.55f, 1f), android.graphics.Shader.TileMode.CLAMP)
