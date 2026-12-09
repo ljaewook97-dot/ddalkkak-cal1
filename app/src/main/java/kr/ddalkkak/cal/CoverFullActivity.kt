@@ -91,15 +91,6 @@ class CoverFullActivity : Activity() {
         box.removeAllViews()
         val v = CoverFull.view(this, box, box.width.toFloat() / box.height, onClose = { finish() }, onChange = { h.postDelayed({ refresh() }, 400) })
         box.addView(v, FrameLayout.LayoutParams(-1, -1))
-        // 오른쪽 아래 + 버튼
-        val d = resources.displayMetrics.density
-        val fab = android.widget.TextView(this).apply {
-            text = "+"; textSize = 26f; gravity = android.view.Gravity.CENTER; setTextColor(0xFFFFFFFF.toInt())
-            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(C.ACCENT) }
-            elevation = 6 * d
-            setOnClickListener { quickAdd() }
-        }
-        box.addView(fab, FrameLayout.LayoutParams((48 * d).toInt(), (48 * d).toInt(), android.view.Gravity.BOTTOM or android.view.Gravity.END).apply { setMargins(0, 0, (16 * d).toInt(), (16 * d).toInt()) })
     }
 }
 
@@ -128,10 +119,11 @@ object CoverFull {
             val sv = ScrollView(ctx).apply { isVerticalScrollBarEnabled = false; addView(ll); visibility = vis }
             hold.addView(sv, idx, LinearLayout.LayoutParams(-1, 0, 1f))
         }
-        // 전체화면은 자리가 넉넉하니 시계·카운트다운을 크게
-        v.findViewById<android.widget.TextView>(R.id.ck_clock)?.textSize = 60f
-        v.findViewById<android.widget.TextView>(R.id.ck_timer)?.textSize = 26f
-        v.findViewById<android.widget.TextView>(R.id.ck_end)?.textSize = 18f
+        // 전체화면은 일정이 더 많이 보이도록 위쪽(시계·카운트다운)을 작게
+        v.findViewById<android.widget.TextView>(R.id.ck_clock)?.textSize = 36f
+        v.findViewById<android.widget.TextView>(R.id.ck_timer)?.textSize = 18f
+        v.findViewById<android.widget.TextView>(R.id.ck_big)?.textSize = 17f
+        v.findViewById<android.widget.TextView>(R.id.ck_end)?.textSize = 15f
         // 빈 곳을 누르면 닫기 (위젯에선 전체화면 열기였던 자리)
         v.findViewById<View>(R.id.ck_root)?.setOnClickListener { onClose?.invoke() }
         // 야근 전환·업무모드는 위젯과 같은 동작 후 화면을 다시 그린다
