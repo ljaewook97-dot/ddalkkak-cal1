@@ -32,6 +32,53 @@ class CoverFullActivity : Activity() {
         box.addOnLayoutChangeListener { _, l, t, r, bt, ol, ot, or2, ob -> if (r - l != or2 - ol || bt - t != ob - ot) h.post { refresh() } }
     }
 
+    // 아래로 쓸어내리면 닫기 (목록 스크롤과 겹치지 않게 화면 위쪽에서 시작한 경우만)
+    private var downX = 0f; private var downY = 0f; private var swipeOk = false
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> { downX = ev.rawX; downY = ev.rawY; swipeOk = ev.y < box.height * 0.45f }
+            android.view.MotionEvent.ACTION_UP -> {
+                val dy = ev.rawY - downY; val dx = ev.rawX - downX
+                if (swipeOk && dy > box.height * 0.18f && kotlin.math.abs(dx) < dy * 0.6f) { finish(); overridePendingTransition(0, android.R.anim.fade_out); return true }
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    /** 빠른 추가: 제목과 날짜(오늘/내일/모레)만 골라 업무로 노션에 바로 넣는다 */
+    private fun quickAdd() {
+        val d = resources.displayMetrics.density
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding((18 * d).toInt(), (8 * d).toInt(), (18 * d).toInt(), 0) }
+        val et = android.widget.EditText(this).apply { hint = "업무 제목"; setSingleLine(true); imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE }
+        col.addView(et)
+        val days = listOf("오늘" to 0L, "내일" to 1L, "모레" to 2L)
+        var pick = 0L
+        val rg = android.widget.RadioGroup(this).apply { orientation = android.widget.RadioGroup.HORIZONTAL }
+        for ((k, pr) in days.withIndex()) rg.addView(android.widget.RadioButton(this).apply { id = 700 + k; text = pr.first; isChecked = k == 0 })
+        rg.setOnCheckedChangeListener { _, id -> pick = days[id - 700].second }
+        col.addView(rg)
+        val dlg = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("업무 빠른 추가").setView(col)
+            .setPositiveButton("추가") { _, _ ->
+                val t = et.text.toString().trim()
+                if (t.isEmpty()) return@setPositiveButton
+                val day = java.time.LocalDate.now().plusDays(pick)
+                val app = applicationContext
+                Thread {
+                    val ok = try { Notion.create(Store.token(app), Store.db(app), t, day.toString(), "", "", "work"); true } catch (e: Exception) { false }
+                    if (ok) try { Repo.fetchSync(app, java.time.YearMonth.from(day)) } catch (e: Exception) { }
+                    h.post {
+                        android.widget.Toast.makeText(app, if (ok) "추가했어요" else "추가 실패 (인터넷 확인)", android.widget.Toast.LENGTH_SHORT).show()
+                        WidgetUpdater.render(app); refresh()
+                    }
+                }.start()
+            }
+            .setNegativeButton("취소", null).create()
+        dlg.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        dlg.show()
+        et.requestFocus()
+    }
+
     override fun onResume() {
         super.onResume()
         if (Store.workMode(this)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -44,6 +91,15 @@ class CoverFullActivity : Activity() {
         box.removeAllViews()
         val v = CoverFull.view(this, box, box.width.toFloat() / box.height, onClose = { finish() }, onChange = { h.postDelayed({ refresh() }, 400) })
         box.addView(v, FrameLayout.LayoutParams(-1, -1))
+        // 오른쪽 아래 + 버튼
+        val d = resources.displayMetrics.density
+        val fab = android.widget.TextView(this).apply {
+            text = "+"; textSize = 26f; gravity = android.view.Gravity.CENTER; setTextColor(0xFFFFFFFF.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(C.ACCENT) }
+            elevation = 6 * d
+            setOnClickListener { quickAdd() }
+        }
+        box.addView(fab, FrameLayout.LayoutParams((48 * d).toInt(), (48 * d).toInt(), android.view.Gravity.BOTTOM or android.view.Gravity.END).apply { setMargins(0, 0, (16 * d).toInt(), (16 * d).toInt()) })
     }
 }
 
@@ -72,6 +128,10 @@ object CoverFull {
             val sv = ScrollView(ctx).apply { isVerticalScrollBarEnabled = false; addView(ll); visibility = vis }
             hold.addView(sv, idx, LinearLayout.LayoutParams(-1, 0, 1f))
         }
+        // 전체화면은 자리가 넉넉하니 시계·카운트다운을 크게
+        v.findViewById<android.widget.TextView>(R.id.ck_clock)?.textSize = 60f
+        v.findViewById<android.widget.TextView>(R.id.ck_timer)?.textSize = 26f
+        v.findViewById<android.widget.TextView>(R.id.ck_end)?.textSize = 18f
         // 빈 곳을 누르면 닫기 (위젯에선 전체화면 열기였던 자리)
         v.findViewById<View>(R.id.ck_root)?.setOnClickListener { onClose?.invoke() }
         // 야근 전환·업무모드는 위젯과 같은 동작 후 화면을 다시 그린다

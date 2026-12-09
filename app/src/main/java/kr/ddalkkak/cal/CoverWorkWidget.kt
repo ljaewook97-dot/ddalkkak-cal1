@@ -297,7 +297,10 @@ class CoverWorkWidget : AppWidgetProvider() {
                 rv.setTextViewText(R.id.ck_batt, bs.second); rv.setTextColor(R.id.ck_batt, bs.third)
             } else { rv.setViewVisibility(R.id.ck_batti, View.GONE); rv.setTextViewText(R.id.ck_batt, "") }
             val modeOn = Store.workMode(ctx)
-            rv.setTextViewText(R.id.ck_mode, "업무모드")
+            // 켜져 있으면 켠 지 얼마나 됐는지 (예: 업무모드 2:15)
+            val since = Store.workSince(ctx)
+            val onFor = if (modeOn && since > 0) java.time.Duration.ofMillis((System.currentTimeMillis() - since).coerceAtLeast(0)).toMinutes() else -1L
+            rv.setTextViewText(R.id.ck_mode, if (onFor >= 0) "업무모드 %d:%02d".format(onFor / 60, onFor % 60) else "업무모드")
             rv.setTextColor(R.id.ck_mode, if (modeOn) C.ACCENT else C.SUB)
             rv.setImageViewBitmap(R.id.ck_modesw, Icons.toggle(modeOn, C.ACCENT, C.LINE))
             rv.setOnClickPendingIntent(R.id.ck_modebox, if (modeOn)

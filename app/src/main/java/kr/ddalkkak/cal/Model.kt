@@ -362,7 +362,13 @@ object Store {
 
     /** 업무 모드: 켜져 있는 동안 화면이 꺼지지 않게 한다(퇴근 시각에 자동으로 끔) */
     fun workMode(c: Context): Boolean = p(c).getBoolean("work_mode", false)
-    fun setWorkMode(c: Context, v: Boolean) { p(c).edit().putBoolean("work_mode", v).apply() }
+    fun setWorkMode(c: Context, v: Boolean) {
+        val e = p(c).edit().putBoolean("work_mode", v)
+        if (v && !workMode(c)) e.putLong("work_since", System.currentTimeMillis())
+        e.apply()
+    }
+    /** 업무모드를 켠 시각 */
+    fun workSince(c: Context): Long = p(c).getLong("work_since", 0L)
     fun coverWeekOffset(c: Context): Int = p(c).getInt("cw_off", 0)
     fun setCoverWeekOffset(c: Context, v: Int) { p(c).edit().putInt("cw_off", v).apply() }
     fun chipStyle(c: Context): String = p(c).getString("chipstyle", "theme") ?: "theme"
