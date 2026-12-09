@@ -355,6 +355,8 @@ object Store {
     fun setWeather(c: Context, v: String, at: Long = System.currentTimeMillis()) { p(c).edit().putString("wx", v).putLong("wx_at", at).apply() }
     fun loc(c: Context): String = p(c).getString("loc", "") ?: ""
     fun setLoc(c: Context, v: String) { p(c).edit().putString("loc", v).apply() }
+    fun notifAsked(c: Context): Boolean = p(c).getBoolean("notif_asked", false)
+    fun setNotifAsked(c: Context) { p(c).edit().putBoolean("notif_asked", true).apply() }
     fun locAsked(c: Context): Boolean = p(c).getBoolean("loc_asked", false)
     fun setLocAsked(c: Context) { p(c).edit().putBoolean("loc_asked", true).apply() }
 

@@ -104,12 +104,14 @@ class WorkModeService : Service() {
 
         fun start(ctx: Context) {
             Store.setWorkMode(ctx, true)
+            NotifService.rebind(ctx)
             try { ctx.startForegroundService(Intent(ctx, WorkModeService::class.java)) } catch (e: Exception) { Store.setWorkMode(ctx, false) }
             WidgetUpdater.render(ctx)
         }
 
         fun stop(ctx: Context) {
             Store.setWorkMode(ctx, false)
+            NotifService.unbind(ctx)
             ctx.stopService(Intent(ctx, WorkModeService::class.java))
         }
 

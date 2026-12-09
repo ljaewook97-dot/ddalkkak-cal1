@@ -102,6 +102,16 @@ class PreviewTest {
         }
         for ((nm, hh) in listOf("widget_cover_work" to 14, "widget_cover_work_after" to 17, "widget_cover_work_lunch" to 12)) {
             Store.setWeather(ctx, "3|2|-2|6|20")
+            // 알림 아이콘 미리보기용: 가짜 아이콘 5개 (업무모드 켠 상태로 그린다)
+            for ((n, sh) in listOf("a", "b", "c", "d", "e").withIndex()) {
+                val bm = android.graphics.Bitmap.createBitmap(48, 48, android.graphics.Bitmap.Config.ARGB_8888)
+                val cv = android.graphics.Canvas(bm); val pt = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); pt.color = android.graphics.Color.WHITE
+                if (n % 2 == 0) cv.drawCircle(24f, 24f, 20f, pt) else cv.drawRoundRect(6f, 6f, 42f, 42f, 10f, 10f, pt)
+                NotifStore.file(ctx, "pv.$sh").outputStream().use { bm.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            NotifStore.setPkgs(ctx, listOf("pv.a", "pv.b", "pv.c", "pv.d", "pv.e"))
+            NotifStore.testAllowed = true
+            Store.setWorkMode(ctx, nm != "widget_cover_work_after")
             Store.saveDdays(ctx, filterEvents(ctx, Store.loadCache(ctx, YearMonth.now()), "work", "").filter { !it.done && !it.startDay.isBefore(java.time.LocalDate.now()) }.take(3).map { it.copy(dday = true) })
             val rvK = CoverWorkWidget.build(ctx, java.time.LocalDate.now().atTime(hh, 12), 85, false)
             val pK = FrameLayout(ctx)

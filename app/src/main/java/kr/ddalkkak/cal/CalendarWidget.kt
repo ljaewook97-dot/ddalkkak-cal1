@@ -464,6 +464,12 @@ class ActionActivity : android.app.Activity() {
             startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } else if (i.getBooleanExtra("workmode", false)) {
             WorkModeService.start(applicationContext)
+            if (!NotifStore.allowed(this) && !Store.notifAsked(this)) {
+                // 알림 아이콘을 보려면 '알림 접근'을 한 번 켜 줘야 한다 (한 번만 안내)
+                Store.setNotifAsked(this)
+                android.widget.Toast.makeText(this, "업무모드 중 알림 아이콘을 보려면 ‘딸깍 달력 알림 아이콘’을 켜 주세요", android.widget.Toast.LENGTH_LONG).show()
+                startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
             if (!Store.workMode(applicationContext)) android.widget.Toast.makeText(this, "지금은 업무 시간이 아니라 켜지지 않아요", android.widget.Toast.LENGTH_SHORT).show()
         }
         else if (id != null) toggleDone(applicationContext, id, i.getBooleanExtra("to", true))

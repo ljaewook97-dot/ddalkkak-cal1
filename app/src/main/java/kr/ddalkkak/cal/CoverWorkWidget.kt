@@ -215,6 +215,15 @@ class CoverWorkWidget : AppWidgetProvider() {
                 PendingIntent.getBroadcast(ctx, 915, Intent(ctx, CoverWorkWidget::class.java).setAction(ACT_MODE_OFF), FLAGS)
                 else PendingIntent.getActivity(ctx, 916, Intent(ctx, ActionActivity::class.java).putExtra("workmode", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FLAGS))
             rv.setTextViewText(R.id.ck_label, label); rv.setTextColor(R.id.ck_label, C.SUB)
+            // 업무모드 동안만: 알림이 와 있는 앱들의 작은 아이콘 (내용은 안 보임)
+            val ids = intArrayOf(R.id.ck_n1, R.id.ck_n2, R.id.ck_n3, R.id.ck_n4)
+            val (icons, more) = if (modeOn && NotifStore.allowed(ctx)) NotifStore.bitmaps(ctx, ids.size) else (emptyList<android.graphics.Bitmap>() to 0)
+            for ((k, id) in ids.withIndex()) {
+                if (k < icons.size) { rv.setImageViewBitmap(id, icons[k]); rv.setInt(id, "setColorFilter", C.TEXT); rv.setViewVisibility(id, View.VISIBLE) }
+                else rv.setViewVisibility(id, View.GONE)
+            }
+            rv.setTextViewText(R.id.ck_nmore, "+$more"); rv.setTextColor(R.id.ck_nmore, C.SUB)
+            rv.setViewVisibility(R.id.ck_nmore, if (more > 0) View.VISIBLE else View.GONE)
             if (timerMs >= 0) {
                 rv.setViewVisibility(R.id.ck_timer, View.VISIBLE); rv.setViewVisibility(R.id.ck_big, View.GONE)
                 rv.setChronometerCountDown(R.id.ck_timer, true)
