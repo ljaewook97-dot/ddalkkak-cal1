@@ -44,7 +44,9 @@ class NotifService : NotificationListenerService() {
         try {
             val f = NotifStore.file(this, s.packageName)
             if (f.exists()) return
-            val d = s.notification.smallIcon.loadDrawable(s.getPackageContext(this)) ?: return
+            val ic = s.notification.smallIcon ?: return
+            val d = (try { ic.loadDrawable(this) } catch (e: Exception) { null })
+                ?: (try { ic.loadDrawable(createPackageContext(s.packageName, 0)) } catch (e: Exception) { null }) ?: return
             val bmp = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888)
             d.setBounds(0, 0, 48, 48); d.draw(Canvas(bmp))
             f.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
