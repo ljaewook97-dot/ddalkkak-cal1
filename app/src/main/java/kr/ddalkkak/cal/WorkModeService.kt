@@ -15,8 +15,8 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 
 /**
- * 업무 모드: 켜 두면 퇴근 시각(야근이면 21시)까지 화면이 꺼지지 않게 붙들어 둔다.
- * 시간이 지나면 저절로 꺼진다. 알림의 "끄기" 또는 위젯의 업무모드를 눌러도 꺼진다.
+ * 업무 모드: 켜 두면 직접 끌 때까지 화면이 꺼지지 않게 붙들어 둔다 (퇴근 시각이 지나도 저절로 꺼지지 않음).
+ * 알림의 "끄기" 또는 위젯의 업무모드 스위치를 누르면 꺼진다.
  */
 class WorkModeService : Service() {
     private var wl: PowerManager.WakeLock? = null
@@ -35,17 +35,14 @@ class WorkModeService : Service() {
     override fun onBind(i: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val ms = endMillis(this) - System.currentTimeMillis()
-        if (ms <= 0) { Store.setWorkMode(this, false); WidgetUpdater.render(this); stopSelf(); return START_NOT_STICKY }
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(NotificationChannel("work_mode", "업무 모드", NotificationManager.IMPORTANCE_LOW))
         val off = PendingIntent.getBroadcast(this, 917, Intent(this, CoverWorkWidget::class.java).setAction(CoverWorkWidget.ACT_MODE_OFF), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val open = PendingIntent.getActivity(this, 918, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val endAt = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(java.time.Instant.ofEpochMilli(endMillis(this)).atZone(ZoneId.systemDefault()))
         val n = Notification.Builder(this, "work_mode")
             .setSmallIcon(R.drawable.ic_fg)
             .setContentTitle("업무 모드 켜짐")
-            .setContentText("$endAt 까지 화면이 꺼지지 않아요")
+            .setContentText("끌 때까지 화면이 꺼지지 않아요")
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null, "끄기", off).build())
             .setOngoing(true).build()
@@ -53,12 +50,10 @@ class WorkModeService : Service() {
         try {
             wl?.let { if (it.isHeld) it.release() }
             @Suppress("DEPRECATION")
-            wl = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.SCREEN_DIM_WAKE_LOCK, "ddalkkak:workmode").also { it.acquire(ms) }
+            wl = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.SCREEN_DIM_WAKE_LOCK, "ddalkkak:workmode").also { it.acquire(24 * 60 * 60 * 1000L) }
         } catch (e: Exception) { }
         addOverlay()
         if (!battOn) { try { registerReceiver(battRx, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)); battOn = true } catch (e: Exception) { } }
-        h.removeCallbacksAndMessages(null)
-        h.postDelayed({ stop(this) ; WidgetUpdater.render(this) }, ms)
         return START_NOT_STICKY
     }
 
@@ -115,9 +110,7 @@ class WorkModeService : Service() {
             ctx.stopService(Intent(ctx, WorkModeService::class.java))
         }
 
-        /** 끌 시각이 지났는데 켜진 채라면 끈다 */
-        fun checkExpired(ctx: Context) {
-            if (Store.workMode(ctx) && endMillis(ctx) <= System.currentTimeMillis()) stop(ctx)
-        }
+        /** 예전엔 퇴근 시각에 저절로 껐지만, 이제는 직접 끌 때만 꺼진다 */
+        fun checkExpired(ctx: Context) { }
     }
 }

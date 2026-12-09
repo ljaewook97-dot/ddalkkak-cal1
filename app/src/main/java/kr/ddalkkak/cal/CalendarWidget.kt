@@ -470,7 +470,7 @@ class ActionActivity : android.app.Activity() {
                 android.widget.Toast.makeText(this, "업무모드 중 알림 아이콘을 보려면 ‘딸깍 달력 알림 아이콘’을 켜 주세요", android.widget.Toast.LENGTH_LONG).show()
                 startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
-            if (!Store.workMode(applicationContext)) android.widget.Toast.makeText(this, "지금은 업무 시간이 아니라 켜지지 않아요", android.widget.Toast.LENGTH_SHORT).show()
+            if (!Store.workMode(applicationContext)) android.widget.Toast.makeText(this, "업무모드를 켜지 못했어요. 다시 눌러 주세요", android.widget.Toast.LENGTH_SHORT).show()
         }
         else if (id != null) toggleDone(applicationContext, id, i.getBooleanExtra("to", true))
         else startActivity(Intent(this, MainActivity::class.java).setData(i.data).putExtras(i)
