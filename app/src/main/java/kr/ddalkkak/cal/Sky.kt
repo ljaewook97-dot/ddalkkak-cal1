@@ -33,13 +33,13 @@ object Sky {
     }
 
     fun moonName(p: Double): String = when {
-        p < 0.03 || p >= 0.97 -> "삭(안 보임)"
+        p < 0.03 || p >= 0.97 -> "신월"
         p < 0.22 -> "초승달"
-        p < 0.28 -> "반달(상현)"
-        p < 0.47 -> "차오르는 달"
+        p < 0.28 -> "반달"
+        p < 0.47 -> "차는 달"
         p < 0.53 -> "보름달"
         p < 0.72 -> "기우는 달"
-        p < 0.78 -> "반달(하현)"
+        p < 0.78 -> "반달"
         else -> "그믐달"
     }
 
@@ -79,7 +79,7 @@ object Sky {
             if (rr > 1.0) continue
             val w = sqrt(1 - dy * dy)
             val lit = if (waxing) dx > k * w else dx < -k * w
-            bm.setPixel(x, y, if (lit) 0xFFF5C542.toInt() else 0x55888888)
+            bm.setPixel(x, y, if (lit) 0xFFF5C542.toInt() else 0x88999999.toInt())
         }
         return bm
     }
@@ -92,7 +92,7 @@ object Sky {
         val ss = sunset(today, lat, lon) ?: return null
         val st = "일몰 %02d:%02d".format(ss.hour, ss.minute)
         val d = java.time.Duration.between(end, ss).toMinutes()
-        return if (d >= 0) Info(sunIcon((d / 120f).coerceIn(0f, 1f)), "$st · " + (if (d >= 60) "밝게 퇴근" else "노을 퇴근"))
+        return if (d >= 0) Info(sunIcon((d / 120f).coerceIn(0f, 1f)), "$st · " + (if (d >= 60) "밝은 퇴근" else "노을 퇴근"))
         else { val ph = moonPhase(today); Info(moonIcon(ph), "$st · " + moonName(ph)) }
     }
 }
