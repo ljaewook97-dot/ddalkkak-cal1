@@ -67,14 +67,15 @@ class MainActivity : Activity() {
     }
 
     /** 링크로 열렸을 때의 날짜. ddcal://day/2026-12-28 또는 https://…/cal.html?d=2026-12-28 (날짜만 읽는다) */
-    private fun linkDate(i: Intent?): String? {
-        if (i?.action != Intent.ACTION_VIEW) return null
+    private fun linkDate(i: Intent): String? {
+        if (i.action != Intent.ACTION_VIEW) return null
         val u = i.data ?: return null
         return if (u.scheme == "ddcal") u.pathSegments.firstOrNull() else if (u.isHierarchical) u.getQueryParameter("d") else null
     }
 
     private fun applyIntent(i: Intent?) {
-        val ds = i?.getStringExtra("date") ?: linkDate(i) ?: return
+        if (i == null) return
+        val ds = i.getStringExtra("date") ?: linkDate(i) ?: return
         val d = try { LocalDate.parse(ds) } catch (e: Exception) { return }
         sel = d
         ym = YearMonth.from(d)
