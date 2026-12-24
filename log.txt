@@ -1,0 +1,26 @@
+Performing Streamed Install
+Success
+  Schemes:
+      ddcal:
+          Scheme: "ddcal"
+          Scheme: "https"
+          Authority: "ljaewook97-dot.github.io": -1
+          ljaewook97-dot.github.io
+    versionCode=213 minSdk=26 targetSdk=34
+package:com.android.chrome
+    User 0:
+      Verification link handling allowed: true
+      Selection state:
+        Enabled:
+          ljaewook97-dot.github.io
+Starting: Intent { act=android.intent.action.VIEW cat=[android.intent.category.BROWSABLE] dat=https://ljaewook97-dot.github.io/... }
+Status: ok
+LaunchState: COLD
+Activity: kr.ddalkkak.cal/.MainActivity
+TotalTime: 5277
+WaitTime: 5285
+Complete
+1_direct:     topResumedActivity=ActivityRecord{44d6364 u0 kr.ddalkkak.cal/.MainActivity t8}
+Starting: Intent { act=android.settings.APP_OPEN_BY_DEFAULT_SETTINGS dat=package: }
+2_setting:     topResumedActivity=ActivityRecord{3896531 u0 com.android.settings/.applications.InstalledAppOpenByDefaultActivity t9}
+0
