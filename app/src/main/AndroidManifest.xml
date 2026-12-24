@@ -29,6 +29,20 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- 다른 위젯·웹 링크에서 날짜로 열기: ddcal://day/2026-12-28 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ddcal" android:host="day" />
+            </intent-filter>
+            <!-- 같은 링크의 웹 주소: 휴대폰 설정에서 이 앱으로 열기를 켜면 브라우저를 거치지 않는다 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="ljaewook97-dot.github.io" android:path="/gisul/cal.html" />
+            </intent-filter>
         </activity>
 
         <activity
